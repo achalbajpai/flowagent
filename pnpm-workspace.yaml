@@ -1,0 +1,7 @@
+packages:
+  - web
+
+# Native deps that ship prebuilt binaries; skip pnpm's build-script approval prompt.
+ignoredBuiltDependencies:
+  - sharp
+  - unrs-resolver

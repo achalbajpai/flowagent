@@ -1,0 +1,21 @@
+{
+  "name": "flowagent",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Visual AI workflow builder - drag nodes onto a canvas, run them as a live LangGraph, expose each workflow as an MCP tool.",
+  "packageManager": "pnpm@10.12.2",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "concurrently -k -n web,api,mcp -c cyan,magenta,yellow \"pnpm dev:web\" \"pnpm dev:api\" \"pnpm dev:mcp\"",
+    "dev:web": "pnpm --filter web dev",
+    "dev:api": "cd backend && uv run uvicorn app.main:app --reload --port 8000",
+    "dev:mcp": "cd mcp && uv run python -m server",
+    "build:web": "pnpm --filter web build",
+    "lint": "pnpm --filter web lint"
+  },
+  "devDependencies": {
+    "concurrently": "9.1.2"
+  }
+}
