@@ -1,0 +1,77 @@
+"use client";
+
+import { Handle, Position } from "@xyflow/react";
+import { NODE_SPECS } from "@/lib/workflow/registry";
+import type { NodeType } from "@/lib/workflow/types";
+import { Kicker } from "@/components/brand/kicker";
+import { cn } from "@/lib/utils";
+
+export type NodeStatus = "idle" | "pending" | "running" | "done" | "error";
+
+const STATUS_RING: Record<NodeStatus, string> = {
+  idle: "ring-border",
+  pending: "ring-border-strong",
+  running: "ring-run animate-pulse",
+  done: "ring-ok",
+  error: "ring-err",
+};
+
+export function BaseNode({
+  type,
+  selected,
+  status = "idle",
+  summary,
+}: {
+  type: NodeType;
+  selected?: boolean;
+  status?: NodeStatus;
+  summary?: string;
+}) {
+  const spec = NODE_SPECS[type];
+  const Icon = spec.icon;
+
+  return (
+    <div
+      data-status={status}
+      className={cn(
+        "w-56 rounded-md border border-border bg-surface ring-2 transition-shadow",
+        STATUS_RING[status],
+        selected && "border-accent",
+      )}
+    >
+      {type !== "llm" && type !== "search" && (
+        <Handle type="target" position={Position.Left} className="!bg-border-strong" />
+      )}
+
+      <div className="flex items-center gap-2 border-b border-border px-3 py-2">
+        <span className="flex h-6 w-6 items-center justify-center rounded bg-accent-tint text-accent">
+          <Icon size={14} />
+        </span>
+        <Kicker>{spec.label}</Kicker>
+      </div>
+
+      <div className="px-3 py-2.5">
+        <p className="truncate text-xs text-fg-muted">
+          {summary || spec.description}
+        </p>
+      </div>
+
+      {spec.outputs.map((out, i) => (
+        <Handle
+          key={out}
+          id={out}
+          type="source"
+          position={Position.Right}
+          style={{ top: 40 + i * 18 }}
+          className="!bg-accent"
+        >
+          {spec.outputs.length > 1 && (
+            <span className="absolute right-3 -translate-y-1/2 text-[9px] text-fg-muted">
+              {out}
+            </span>
+          )}
+        </Handle>
+      ))}
+    </div>
+  );
+}
