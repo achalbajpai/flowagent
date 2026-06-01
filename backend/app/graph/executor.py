@@ -1,0 +1,70 @@
+"""Runs and resumes compiled workflow graphs, persisting status and events."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from langgraph.types import Command
+
+from app.db import repo
+from app.graph.builder import build_graph
+from app.graph.checkpoint import get_checkpointer
+from app.graph.state import GraphState
+from app.logging_config import get_logger
+from app.ws.manager import manager
+
+log = get_logger("flowagent.executor")
+
+
+async def start_run(run_id: str, workflow_graph: dict[str, Any], input_text: str) -> None:
+    initial: GraphState = {"input": input_text, "vars": {}, "run_id": run_id}
+    await _drive(run_id, workflow_graph, initial)
+
+
+async def resume_run(run_id: str, workflow_graph: dict[str, Any], decision: str) -> None:
+    await _drive(run_id, workflow_graph, Command(resume=decision))
+
+
+async def _drive(run_id: str, workflow_graph: dict[str, Any], payload: Any) -> None:
+    config = {"configurable": {"thread_id": run_id}}
+    try:
+        async with get_checkpointer() as checkpointer:
+            graph = build_graph(workflow_graph, run_id, checkpointer)
+            interrupted = False
+
+            async for chunk in graph.astream(payload, config, stream_mode="updates"):
+                if "__interrupt__" in chunk:
+                    interrupted = True
+                    await _on_interrupt(run_id, chunk["__interrupt__"])
+                    break
+
+            if interrupted:
+                return
+
+            final = await graph.aget_state(config)
+            output = _final_output(final.values)
+            await repo.set_run_status(run_id, "done", output=output)
+            await _status(run_id, "done", {"output": output})
+            log.info("run.done", run_id=run_id)
+    except Exception as exc:
+        await repo.set_run_status(run_id, "error", error=str(exc))
+        await _status(run_id, "error", {"error": str(exc)})
+        log.error("run.error", run_id=run_id, error=str(exc))
+
+
+async def _on_interrupt(run_id: str, interrupts: Any) -> None:
+    payload = interrupts[0].value if interrupts else {}
+    await repo.set_run_status(run_id, "paused")
+    await repo.append_event(run_id, payload.get("run_id", ""), "interrupt", payload=payload)
+    await _status(run_id, "paused", payload)
+    log.info("run.paused", run_id=run_id)
+
+
+def _final_output(values: dict[str, Any]) -> dict[str, Any]:
+    return {"vars": values.get("vars", {})}
+
+
+async def _status(run_id: str, status: str, payload: dict[str, Any]) -> None:
+    await manager.broadcast(
+        run_id, {"nodeId": "", "type": "run_status", "payload": {"status": status, **payload}}
+    )
