@@ -20,7 +20,8 @@ async def handle(state: GraphState, config: dict[str, Any]) -> dict[str, Any]:
     if not settings.search_enabled:
         log.warning("search.no_api_key")
         return write_output(
-            config, f"[mock search results for: {query}] (set TAVILY_API_KEY)"
+            config,
+            {"text": f"[mock search results for: {query}] (set TAVILY_API_KEY)", "results": []},
         )
 
     from tavily import AsyncTavilyClient
@@ -34,10 +35,9 @@ async def handle(state: GraphState, config: dict[str, Any]) -> dict[str, Any]:
         )
     except Exception as exc:
         log.warning("search.failed", error=str(exc))
-        return write_output(config, f"[search unavailable: {exc}]")
+        return write_output(config, {"text": f"[search unavailable: {exc}]", "results": []})
 
-    summaries = [
-        f"- {item['title']}: {item['content']}" for item in result.get("results", [])
-    ]
-    log.info("search.done", results=len(summaries))
-    return write_output(config, "\n".join(summaries))
+    results = result.get("results", [])
+    text = "\n".join(f"- {item['title']}: {item['content']}" for item in results)
+    log.info("search.done", results=len(results))
+    return write_output(config, {"text": text, "results": results})
