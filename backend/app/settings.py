@@ -27,6 +27,8 @@ class Settings(BaseSettings):
 
     redis_url: str = ""
 
+    sandbox_image: str = "python:3.12-alpine"
+
     hmac_secret: str = "change-me-dev-only"
 
     app_base_url: str = "http://localhost:3000"
