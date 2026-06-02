@@ -4,6 +4,8 @@ import { resolve } from "node:path";
 
 config({ path: resolve(process.cwd(), "../.env") });
 
-const nextConfig: NextConfig = {};
+const nextConfig: NextConfig = {
+  devIndicators: false,
+};
 
 export default nextConfig;

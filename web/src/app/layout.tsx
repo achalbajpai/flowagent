@@ -1,10 +1,23 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import localFont from "next/font/local";
+import { JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider } from "@/components/theme/theme-provider";
 
-const sans = Geist({ variable: "--font-sans-stack", subsets: ["latin"] });
-const mono = Geist_Mono({ variable: "--font-mono-stack", subsets: ["latin"] });
+const satoshi = localFont({
+  variable: "--font-sans-stack",
+  src: [
+    { path: "../../public/fonts/satoshi-400.woff2", weight: "400" },
+    { path: "../../public/fonts/satoshi-500.woff2", weight: "500" },
+    { path: "../../public/fonts/satoshi-700.woff2", weight: "700" },
+  ],
+});
+
+const mono = JetBrains_Mono({
+  variable: "--font-mono-stack",
+  subsets: ["latin"],
+  weight: ["400", "500"],
+});
 
 export const metadata: Metadata = {
   title: "FlowAgent",
@@ -18,7 +31,7 @@ export default function RootLayout({
     <html
       lang="en"
       suppressHydrationWarning
-      className={`${sans.variable} ${mono.variable} h-full antialiased`}
+      className={`${satoshi.variable} ${mono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
         <ThemeProvider>{children}</ThemeProvider>

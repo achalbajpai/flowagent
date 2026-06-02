@@ -89,9 +89,10 @@
 }
 
 @utility kicker {
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
+  font-weight: 500;
   text-transform: uppercase;
-  letter-spacing: 0.2em;
+  letter-spacing: 0.16em;
   font-size: 0.6875rem;
   color: var(--color-fg-muted);
 }
@@ -104,4 +105,78 @@
     transparent 1px,
     transparent 7px
   );
+}
+
+@utility grid-bg {
+  background-image:
+    linear-gradient(var(--color-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--color-grid) 1px, transparent 1px);
+  background-size: 56px 56px;
+}
+
+@utility dot-bg {
+  background-image: radial-gradient(var(--color-grid) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+@keyframes word-rise {
+  from {
+    opacity: 0;
+    transform: translateY(0.5em);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes ants {
+  to {
+    background-position: 16px 0, -16px 100%, 0 -16px, 100% 16px;
+  }
+}
+
+@keyframes live-pulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in oklch, var(--color-accent) 55%, transparent);
+  }
+  70% {
+    box-shadow: 0 0 0 6px transparent;
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+@keyframes marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@utility ants-border {
+  background-image:
+    linear-gradient(90deg, var(--color-accent) 50%, transparent 50%),
+    linear-gradient(90deg, var(--color-accent) 50%, transparent 50%),
+    linear-gradient(0deg, var(--color-accent) 50%, transparent 50%),
+    linear-gradient(0deg, var(--color-accent) 50%, transparent 50%);
+  background-repeat: repeat-x, repeat-x, repeat-y, repeat-y;
+  background-size: 16px 1px, 16px 1px, 1px 16px, 1px 16px;
+  background-position: 0 0, 0 100%, 0 0, 100% 0;
+  animation: ants 0.6s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ants-border,
+  .live-dot {
+    animation: none !important;
+  }
+  [data-word] {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
 }

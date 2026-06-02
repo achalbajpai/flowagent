@@ -6,8 +6,7 @@ import Link from "next/link";
 import { signIn, signUp } from "@/lib/auth-client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Kicker } from "@/components/brand/kicker";
-import { Frame } from "@/components/brand/frame";
+import { ThemeToggle } from "@/components/theme/theme-toggle";
 
 export function AuthForm({ mode }: { mode: "login" | "signup" }) {
   const router = useRouter();
@@ -40,12 +39,32 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
   }
 
   return (
-    <main className="flex flex-1 items-center justify-center px-8 py-16">
-      <Frame className="w-full max-w-sm p-8">
-        <Kicker>{isSignup ? "Create account" : "Sign in"}</Kicker>
-        <h1 className="mt-2 text-2xl font-medium">FlowAgent</h1>
+    <div className="relative flex flex-1 items-center justify-center px-6 py-12">
+      <div className="absolute right-6 top-6">
+        <ThemeToggle />
+      </div>
 
-        <form onSubmit={onSubmit} className="mt-6 space-y-3">
+      <div className="w-full max-w-sm">
+        <Link
+          href="/"
+          className="mb-8 inline-flex items-center gap-2 lg:hidden"
+        >
+          <span className="flex h-7 w-7 items-center justify-center rounded-md bg-accent text-accent-fg">
+            <span className="h-2.5 w-2.5 rounded-[3px] bg-accent-fg" />
+          </span>
+          <span className="text-base font-bold tracking-tight">flowagent</span>
+        </Link>
+
+        <h1 className="text-3xl font-bold tracking-tight">
+          {isSignup ? "Create your account" : "Welcome back"}
+        </h1>
+        <p className="mt-2 text-sm text-fg-muted">
+          {isSignup
+            ? "Start building workflows in a minute."
+            : "Sign in to your workspace."}
+        </p>
+
+        <form onSubmit={onSubmit} className="mt-8 space-y-3">
           {isSignup && (
             <Input
               placeholder="Name"
@@ -77,7 +96,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
           </Button>
         </form>
 
-        <p className="mt-5 text-sm text-fg-muted">
+        <p className="mt-6 text-sm text-fg-muted">
           {isSignup ? "Already have an account? " : "No account yet? "}
           <Link
             href={isSignup ? "/login" : "/signup"}
@@ -86,7 +105,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
             {isSignup ? "Sign in" : "Sign up"}
           </Link>
         </p>
-      </Frame>
-    </main>
+      </div>
+    </div>
   );
 }
