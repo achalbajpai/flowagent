@@ -10,6 +10,7 @@ from sqlalchemy import insert, select, update
 
 from app.db.client import get_engine
 from app.db.tables import run_events, runs, workflows
+from app.graph.migrate import migrate_graph
 
 
 def _now() -> datetime:
@@ -20,7 +21,14 @@ async def load_workflow(workflow_id: str) -> dict[str, Any] | None:
     stmt = select(workflows).where(workflows.c.id == uuid.UUID(workflow_id))
     async with get_engine().connect() as conn:
         row = (await conn.execute(stmt)).mappings().first()
-    return dict(row) if row else None
+    if not row:
+        return None
+
+    record = dict(row)
+    graph, version = migrate_graph(record["graph"], record.get("schema_version", 1))
+    record["graph"] = graph
+    record["schema_version"] = version
+    return record
 
 
 async def create_run(workflow_id: str, user_id: str, input_value: Any) -> str:

@@ -5,6 +5,7 @@ import { db, schema } from "@/db";
 import { requireUser } from "@/lib/session";
 import { workflowGraphSchema } from "./types";
 import { validateGraph } from "./validate";
+import { migrateGraph, CURRENT_SCHEMA_VERSION } from "./migrate";
 
 function slugify(name: string): string {
   return (
@@ -50,7 +51,14 @@ export async function loadWorkflow(id: string) {
     .from(schema.workflows)
     .where(and(eq(schema.workflows.id, id), eq(schema.workflows.userId, user.id)))
     .limit(1);
-  return row ?? null;
+  if (!row) return null;
+
+  const parsed = workflowGraphSchema.safeParse(row.graph);
+  if (parsed.success) {
+    const { graph } = migrateGraph(parsed.data, row.schemaVersion ?? 1);
+    return { ...row, graph };
+  }
+  return row;
 }
 
 export async function saveWorkflow(input: {
@@ -71,6 +79,7 @@ export async function saveWorkflow(input: {
       slug: slugify(input.name),
       description: input.description,
       graph,
+      schemaVersion: CURRENT_SCHEMA_VERSION,
       updatedAt: new Date(),
     })
     .where(

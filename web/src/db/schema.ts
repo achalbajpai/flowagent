@@ -91,6 +91,7 @@ export const workflows = pgTable(
     slug: text("slug").notNull(),
     description: text("description").notNull().default(""),
     graph: jsonb("graph").notNull().default({ nodes: [], edges: [] }),
+    schemaVersion: integer("schema_version").notNull().default(1),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },

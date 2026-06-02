@@ -55,6 +55,7 @@ workflows = Table(
     Column("slug", Text, nullable=False),
     Column("description", Text, nullable=False),
     Column("graph", JSONB, nullable=False),
+    Column("schema_version", Integer, nullable=False),
     Column("created_at", DateTime(timezone=True), nullable=False),
     Column("updated_at", DateTime(timezone=True), nullable=False),
 )
