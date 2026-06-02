@@ -8,6 +8,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.logging_config import configure_logging, get_logger
+from app.routes.run import router as run_router
 from app.settings import get_settings
 
 configure_logging()
@@ -47,6 +48,7 @@ def create_app() -> FastAPI:
             "checkpointer": "redis" if settings.use_redis_checkpointer else "memory",
         }
 
+    app.include_router(run_router)
     return app
 
 
