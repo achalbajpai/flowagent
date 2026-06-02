@@ -24,16 +24,21 @@ async def handle(state: GraphState, config: dict[str, Any]) -> dict[str, Any]:
         log.warning("llm.no_api_key")
         return write_output(config, f"[mock LLM response to: {prompt[:80]}]")
 
-    response = await litellm.acompletion(
-        model=MODEL,
-        api_key=settings.anthropic_api_key,
-        messages=[
-            {"role": "system", "content": config.get("systemPrompt", "")},
-            {"role": "user", "content": prompt},
-        ],
-        temperature=config.get("temperature", 0.7),
-        max_tokens=config.get("maxTokens", 1024),
-    )
+    try:
+        response = await litellm.acompletion(
+            model=MODEL,
+            api_key=settings.anthropic_api_key,
+            messages=[
+                {"role": "system", "content": config.get("systemPrompt", "")},
+                {"role": "user", "content": prompt},
+            ],
+            temperature=config.get("temperature", 0.7),
+            max_tokens=config.get("maxTokens", 1024),
+        )
+    except Exception as exc:
+        log.warning("llm.failed", error=str(exc))
+        return write_output(config, f"[LLM unavailable: {exc}]")
+
     text = response.choices[0].message.content or ""
     log.info("llm.done", chars=len(text))
     return write_output(config, text)

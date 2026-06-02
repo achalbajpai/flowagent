@@ -42,12 +42,17 @@ async def handle(state: GraphState, config: dict[str, Any]) -> dict[str, Any]:
     headers = json.loads(config.get("headers") or "{}")
     body = resolve(config.get("bodyTemplate", ""), state)
 
-    async with httpx.AsyncClient(timeout=20) as client:
-        response = await client.request(
-            method,
-            url,
-            headers=headers,
-            content=body or None,
-        )
+    try:
+        async with httpx.AsyncClient(timeout=20) as client:
+            response = await client.request(
+                method,
+                url,
+                headers=headers,
+                content=body or None,
+            )
+    except httpx.HTTPError as exc:
+        log.warning("http.failed", error=str(exc))
+        return write_output(config, f"[request failed: {exc}]")
+
     log.info("http.done", status=response.status_code)
     return write_output(config, response.text[:4000])

@@ -25,12 +25,17 @@ async def handle(state: GraphState, config: dict[str, Any]) -> dict[str, Any]:
 
     from tavily import AsyncTavilyClient
 
-    client = AsyncTavilyClient(api_key=settings.tavily_api_key)
-    result = await client.search(
-        query,
-        max_results=max_results,
-        search_depth=config.get("searchDepth", "basic"),
-    )
+    try:
+        client = AsyncTavilyClient(api_key=settings.tavily_api_key)
+        result = await client.search(
+            query,
+            max_results=max_results,
+            search_depth=config.get("searchDepth", "basic"),
+        )
+    except Exception as exc:
+        log.warning("search.failed", error=str(exc))
+        return write_output(config, f"[search unavailable: {exc}]")
+
     summaries = [
         f"- {item['title']}: {item['content']}" for item in result.get("results", [])
     ]

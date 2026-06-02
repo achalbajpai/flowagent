@@ -21,14 +21,19 @@ async def send_email(to: str, subject: str, html: str) -> str:
     import resend
 
     resend.api_key = settings.resend_api_key
-    result = resend.Emails.send(
-        {
-            "from": settings.resend_from_email,
-            "to": [to],
-            "subject": subject,
-            "html": html,
-        }
-    )
+    try:
+        result = resend.Emails.send(
+            {
+                "from": settings.resend_from_email,
+                "to": [to],
+                "subject": subject,
+                "html": html,
+            }
+        )
+    except Exception as exc:
+        log.warning("email.failed", to=to, error=str(exc))
+        return f"[email failed: {exc}]"
+
     log.info("email.sent", to=to, id=result.get("id"))
     return f"sent:{result.get('id')}"
 
