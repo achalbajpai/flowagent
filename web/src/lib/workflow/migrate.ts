@@ -1,10 +1,12 @@
 import type { WorkflowGraph } from "./types";
 
-export const CURRENT_SCHEMA_VERSION = 1;
+export const CURRENT_SCHEMA_VERSION = 2;
 
 type Migration = (graph: WorkflowGraph) => WorkflowGraph;
 
-const MIGRATIONS: Record<number, Migration> = {};
+const MIGRATIONS: Record<number, Migration> = {
+  1: (graph) => graph,
+};
 
 export function migrateGraph(
   graph: WorkflowGraph,
