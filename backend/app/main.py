@@ -8,6 +8,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.logging_config import configure_logging, get_logger
+from app.routes.approve import router as approve_router
 from app.routes.run import router as run_router
 from app.settings import get_settings
 
@@ -49,6 +50,7 @@ def create_app() -> FastAPI:
         }
 
     app.include_router(run_router)
+    app.include_router(approve_router)
     return app
 
 

@@ -30,6 +30,7 @@ class Settings(BaseSettings):
     hmac_secret: str = "change-me-dev-only"
 
     app_base_url: str = "http://localhost:3000"
+    api_base_url: str = "http://localhost:8000"
     cors_origins: str = "http://localhost:3000"
 
     @property

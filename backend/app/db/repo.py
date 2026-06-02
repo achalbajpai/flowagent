@@ -95,3 +95,23 @@ async def get_run(run_id: str) -> dict[str, Any] | None:
     async with get_engine().connect() as conn:
         row = (await conn.execute(stmt)).mappings().first()
     return dict(row) if row else None
+
+
+async def get_run_graph(run_id: str) -> dict[str, Any] | None:
+    stmt = (
+        select(runs.c.status, workflows.c.graph)
+        .join(workflows, runs.c.workflow_id == workflows.c.id)
+        .where(runs.c.id == uuid.UUID(run_id))
+    )
+    async with get_engine().connect() as conn:
+        row = (await conn.execute(stmt)).mappings().first()
+    return dict(row) if row else None
+
+
+async def has_event(run_id: str, event_type: str) -> bool:
+    stmt = select(run_events.c.id).where(
+        run_events.c.run_id == uuid.UUID(run_id),
+        run_events.c.type == event_type,
+    )
+    async with get_engine().connect() as conn:
+        return (await conn.execute(stmt)).first() is not None
