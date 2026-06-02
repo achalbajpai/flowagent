@@ -15,7 +15,6 @@ import {
   type Node,
   type Edge,
   type Connection,
-  type ReactFlowInstance,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { nanoid } from "nanoid";
@@ -25,6 +24,7 @@ import { ConfigSidebar } from "./config-sidebar";
 import { CanvasToolbar } from "./canvas-toolbar";
 import { defaultConfig } from "@/lib/workflow/registry";
 import type { NodeType } from "@/lib/workflow/types";
+import { useRunSocket } from "@/lib/ws/use-run-socket";
 
 interface Props {
   workflowId: string;
@@ -46,7 +46,12 @@ function CanvasInner({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const wrapper = useRef<HTMLDivElement>(null);
   const { screenToFlowPosition } = useReactFlow();
-  const instanceRef = useRef<ReactFlowInstance | null>(null);
+  const { statuses, runStatus, startRun } = useRunSocket();
+
+  const styledNodes = nodes.map((n) => ({
+    ...n,
+    data: { ...n.data, status: statuses[n.id] ?? "idle" },
+  }));
 
   const onConnect = useCallback(
     (connection: Connection) => setEdges((eds) => addEdge(connection, eds)),
@@ -107,6 +112,8 @@ function CanvasInner({
         initialName={initialName}
         initialDescription={initialDescription}
         getGraph={() => ({ nodes, edges })}
+        runStatus={runStatus}
+        onRun={(input) => startRun(workflowId, input)}
       />
       <div className="flex flex-1 overflow-hidden">
         <Palette />
@@ -120,12 +127,11 @@ function CanvasInner({
           onDrop={onDrop}
         >
           <ReactFlow
-            nodes={nodes}
+            nodes={styledNodes}
             edges={edges}
             onNodesChange={onNodesChange}
             onEdgesChange={onEdgesChange}
             onConnect={onConnect}
-            onInit={(instance) => (instanceRef.current = instance)}
             onNodeClick={(_, node) => setSelectedId(node.id)}
             onPaneClick={() => setSelectedId(null)}
             nodeTypes={nodeTypes}

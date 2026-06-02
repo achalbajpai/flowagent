@@ -2,9 +2,10 @@
 
 import { useState, useTransition } from "react";
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Play } from "lucide-react";
 import type { Node, Edge } from "@xyflow/react";
 import { saveWorkflow } from "@/lib/workflow/actions";
+import type { RunStatus } from "@/lib/ws/use-run-socket";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
@@ -14,6 +15,8 @@ interface Props {
   initialName: string;
   initialDescription: string;
   getGraph: () => { nodes: Node[]; edges: Edge[] };
+  runStatus: RunStatus;
+  onRun: (input: string) => void;
 }
 
 export function CanvasToolbar({
@@ -21,7 +24,10 @@ export function CanvasToolbar({
   initialName,
   initialDescription,
   getGraph,
+  runStatus,
+  onRun,
 }: Props) {
+  const [input, setInput] = useState("");
   const [name, setName] = useState(initialName);
   const [description, setDescription] = useState(initialDescription);
   const [message, setMessage] = useState<string | null>(null);
@@ -65,9 +71,27 @@ export function CanvasToolbar({
         aria-label="Workflow description"
       />
       {message && <span className="text-xs text-fg-muted">{message}</span>}
+      {runStatus !== "idle" && (
+        <span className="text-xs text-fg-muted">{runStatus}</span>
+      )}
       <ThemeToggle />
-      <Button size="sm" onClick={onSave} disabled={pending}>
+      <Button variant="secondary" size="sm" onClick={onSave} disabled={pending}>
         {pending ? "Saving…" : "Save"}
+      </Button>
+      <Input
+        value={input}
+        onChange={(e) => setInput(e.target.value)}
+        placeholder="Run input"
+        className="h-8 w-32"
+        aria-label="Run input"
+      />
+      <Button
+        size="sm"
+        onClick={() => onRun(input)}
+        disabled={runStatus === "running"}
+      >
+        <Play size={14} />
+        Run
       </Button>
     </header>
   );
