@@ -1,11 +1,12 @@
-"""Shared graph state and the node-handler contract."""
+"""Shared graph state, structured-value resolution, and the node-handler contract."""
 
 from __future__ import annotations
 
 import re
 from typing import Annotated, Any, Awaitable, Callable, TypedDict
 
-_TEMPLATE = re.compile(r"\{\{\s*([\w.]+)\s*\}\}")
+_TEMPLATE = re.compile(r"\{\{\s*([\w.\[\]]+)\s*\}\}")
+_PATH_SEGMENT = re.compile(r"([A-Za-z_][\w]*)|\[(\d+)\]")
 
 
 def _merge_vars(left: dict[str, Any], right: dict[str, Any]) -> dict[str, Any]:
@@ -19,12 +20,63 @@ class GraphState(TypedDict, total=False):
     branch: str
 
 
-def render_template(template: str, variables: dict[str, Any]) -> str:
+def _walk_path(path: str, namespace: dict[str, Any]) -> tuple[bool, Any]:
+    segments = [
+        name or int(index) for name, index in _PATH_SEGMENT.findall(path) if name or index
+    ]
+    if not segments:
+        return False, None
+
+    head = segments[0]
+    if head == "state":
+        segments = segments[1:]
+        if not segments:
+            return True, namespace
+        head = segments[0]
+
+    if not isinstance(head, str) or head not in namespace:
+        return False, None
+
+    current: Any = namespace[head]
+    for segment in segments[1:]:
+        try:
+            if isinstance(segment, int):
+                current = current[segment]
+            elif isinstance(current, dict):
+                current = current[segment]
+            else:
+                current = getattr(current, segment)
+        except (KeyError, IndexError, TypeError, AttributeError):
+            return False, None
+    return True, current
+
+
+def resolve_value(template: str, namespace: dict[str, Any]) -> Any:
+    """Return the real (possibly non-string) value when template is a single {{path}}."""
+    stripped = template.strip()
+    single = _TEMPLATE.fullmatch(stripped)
+    if single:
+        found, value = _walk_path(single.group(1), namespace)
+        return value if found else stripped
+    return render_template(template, namespace)
+
+
+def render_template(template: str, namespace: dict[str, Any]) -> str:
     def replace(match: re.Match[str]) -> str:
-        key = match.group(1)
-        return str(variables.get(key, match.group(0)))
+        found, value = _walk_path(match.group(1), namespace)
+        return _stringify(value) if found else match.group(0)
 
     return _TEMPLATE.sub(replace, template)
+
+
+def _stringify(value: Any) -> str:
+    if isinstance(value, str):
+        return value
+    if isinstance(value, (dict, list)):
+        import json
+
+        return json.dumps(value, ensure_ascii=False, default=str)
+    return str(value)
 
 
 NodeHandler = Callable[[GraphState, dict[str, Any]], Awaitable[dict[str, Any]]]
