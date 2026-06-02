@@ -19,3 +19,6 @@ package = false
 [tool.ruff]
 line-length = 100
 target-version = "py312"
+
+[tool.pyrefly]
+python-interpreter = ".venv/bin/python"

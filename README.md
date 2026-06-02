@@ -1,81 +1,66 @@
-# FlowAgent
+# flowagent
 
-Visual AI workflow builder. Drag nodes onto a canvas - LLM, web search, sandboxed Python, HTTP, email, condition, human-approve - connect them, configure each in a sidebar, and hit **Run**. A WebSocket streams live execution status to the canvas (gray → blue → green/red). Every saved workflow is automatically exposed as an MCP tool, so an assistant like Claude Desktop can trigger it by name.
+a visual builder for ai workflows. drag nodes onto a canvas (llm, search, code, http, email, condition, human-approve), wire them up, hit run, and watch each node light up live as it executes. every workflow you save becomes an mcp tool, so claude desktop can run it by name.
 
-## Highlights
+## what it does
 
-- **Dynamic graph builder** - a visual canvas (React Flow) is translated into an executable [LangGraph](https://langchain-ai.github.io/langgraph/) state machine at runtime.
-- **Live execution** - node status streams to the canvas over a WebSocket; the run log and event history are persisted to Postgres.
-- **MCP auto-registration** - a background poller registers one MCP tool per saved workflow; calling it runs the workflow and returns the result.
-- **Human-in-the-loop** - an approve node pauses the graph, emails an HMAC-signed approve/deny link, and resumes from a checkpoint on click. Links are single-use and expiring.
+- turns a react flow canvas into a real langgraph state machine at runtime
+- streams node status to the canvas over a websocket while it runs
+- registers each saved workflow as an mcp tool automatically
+- pauses on a human-approve node, emails a signed approve/deny link, resumes from a checkpoint when you click
 
-## Architecture
+## how it's put together
 
-Three services in a pnpm + uv monorepo:
+three services in one repo:
 
-| Service | Path | Port | Stack |
-|---|---|---|---|
-| Web | `web/` | 3000 | Next.js 16 · React Flow 12 · Tailwind v4 · Drizzle · Better Auth |
-| Engine | `backend/` | 8000 | FastAPI · LangGraph 1.2 · LiteLLM · asyncpg |
-| MCP | `mcp/` | 8001 | FastMCP 3.4 |
+- `web/` - next.js 16, react flow, tailwind v4, drizzle, better auth (port 3000)
+- `backend/` - fastapi, langgraph, litellm (port 8000)
+- `mcp/` - fastmcp server (port 8001)
 
-The web app owns the schema (Drizzle migrations) and writes workflows to Postgres. The engine reads workflow JSON, builds and runs the graph, and streams events. The MCP server polls the same database and exposes each workflow as a tool that calls the engine.
+the web app writes workflows to postgres. the backend reads them, builds the graph, runs it, and streams events. the mcp server polls the same db and exposes each workflow as a tool that calls the backend.
 
-```
-canvas (web) ──save──▶ Postgres ──poll──▶ MCP server ──/run──▶ engine
-                          ▲                                       │
-                          └────────── run + events ◀── WebSocket ─┘
-```
+## nodes
 
-## Nodes
+| node | what it does |
+|---|---|
+| llm | calls claude via litellm |
+| search | web search via tavily |
+| code | runs python in a subprocess with a timeout |
+| http | outbound request with an ssrf guard |
+| email | sends mail via resend |
+| condition | branches on a safe python expression |
+| human approve | pauses for email approval |
 
-| Node | Does | Key config |
-|---|---|---|
-| LLM | Calls Claude via LiteLLM | system prompt, prompt template, temperature |
-| Search | Web search via Tavily | query template, max results |
-| Code | Runs Python in a subprocess with a timeout | code, timeout |
-| HTTP | Outbound request with an SSRF guard | method, URL, headers, body |
-| Email | Sends mail via Resend | to, subject, body |
-| Condition | Branches on a safe Python expression | expression |
-| Human approve | Pauses for email approval | approver, message, timeout |
+`{{var}}` in any field pulls in output from an upstream node.
 
-Templates interpolate `{{var}}` from upstream node outputs.
-
-## Run locally
+## running it
 
 ```bash
-# one-time: enable pnpm if you don't have it
-corepack enable --install-directory ~/.corepack-bin pnpm
+corepack enable --install-directory ~/.corepack-bin pnpm   # if you don't have pnpm
 
 pnpm install
 (cd backend && uv sync) && (cd mcp && uv sync)
 
-cp .env.example .env          # fill DATABASE_URL + ANTHROPIC_API_KEY
-pnpm db:up                    # local Postgres via docker compose
-pnpm db:migrate               # apply the schema
-pnpm dev                      # web + engine + mcp together
+cp .env.example .env          # set DATABASE_URL and ANTHROPIC_API_KEY
+pnpm db:up                    # local postgres in docker
+pnpm db:migrate
+pnpm dev                      # all three services
 ```
 
-Only `DATABASE_URL` and `ANTHROPIC_API_KEY` are required. Missing keys degrade gracefully: no `REDIS_URL` uses an in-memory checkpointer, and missing Tavily/Resend keys return a labeled mock instead of failing the run.
+only the db url and an anthropic key are needed. missing keys fall back gracefully: no redis means in-memory checkpoints, no tavily/resend key returns a labeled mock instead of failing the run.
 
-Open <http://localhost:3000>, sign up, create a workflow, and run it.
+then open localhost:3000, sign up, build a workflow, and run it.
 
-### Connect to Claude Desktop
+### claude desktop
 
-Add to `claude_desktop_config.json`:
+add this to `claude_desktop_config.json` and your saved workflows show up as `run_workflow_<slug>` tools:
 
 ```json
-{
-  "mcpServers": {
-    "flowagent": { "url": "http://localhost:8001/mcp" }
-  }
-}
+{ "mcpServers": { "flowagent": { "url": "http://localhost:8001/mcp" } } }
 ```
 
-Saved workflows appear as `run_workflow_<slug>` tools.
+## next up
 
-## What I'd build next
-
-- Containerized code sandbox (the current subprocess is timeout-bounded but not isolated).
-- Parallel branches and fan-in joins.
-- Per-run cost and token accounting.
+- a properly isolated code sandbox (the current one is just timeout-bounded)
+- parallel branches and fan-in
+- per-run token and cost tracking

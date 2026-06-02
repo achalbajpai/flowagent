@@ -40,7 +40,7 @@ export function BaseNode({
       )}
     >
       {type !== "llm" && type !== "search" && (
-        <Handle type="target" position={Position.Left} className="!bg-border-strong" />
+        <Handle type="target" position={Position.Left} className="bg-border-strong!" />
       )}
 
       <div className="flex items-center gap-2 border-b border-border px-3 py-2">
@@ -63,7 +63,7 @@ export function BaseNode({
           type="source"
           position={Position.Right}
           style={{ top: 40 + i * 18 }}
-          className="!bg-accent"
+          className="bg-accent!"
         >
           {spec.outputs.length > 1 && (
             <span className="absolute right-3 -translate-y-1/2 text-[9px] text-fg-muted">

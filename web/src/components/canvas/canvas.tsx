@@ -139,9 +139,9 @@ function CanvasInner({
             proOptions={{ hideAttribution: true }}
           >
             <Background variant={BackgroundVariant.Cross} gap={28} color="var(--color-grid)" />
-            <Controls className="!border-border !bg-surface" />
+            <Controls className="border-border! bg-surface!" />
             <MiniMap
-              className="!border !border-border !bg-surface"
+              className="border! border-border! bg-surface!"
               maskColor="color-mix(in oklch, var(--color-bg) 70%, transparent)"
               nodeColor="var(--color-accent)"
             />
