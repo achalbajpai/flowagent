@@ -122,7 +122,7 @@ export const NODE_SPECS: Record<NodeType, NodeSpec> = {
       { key: "message", label: "Message", kind: "textarea" },
       { key: "timeoutHours", label: "Timeout (hours)", kind: "number" },
     ],
-    outputs: ["out"],
+    outputs: ["true", "false"],
   },
 };
 
