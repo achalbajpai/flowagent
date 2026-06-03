@@ -15,6 +15,11 @@ from app.settings import get_settings
 
 log = get_logger("flowagent.sandbox")
 
+
+class SandboxError(Exception):
+    pass
+
+
 _DOCKER_AVAILABLE: bool | None = None
 
 
@@ -79,9 +84,10 @@ async def _run_docker(code: str, timeout: int, image: str) -> str:
         await proc.wait()
         log.warning("sandbox.timeout", timeout=timeout)
         return f"[error] timed out after {timeout}s"
-    output = stdout.decode().strip() or stderr.decode().strip()
     log.info("sandbox.done", exit=proc.returncode)
-    return output
+    if proc.returncode != 0:
+        raise SandboxError(stderr.decode().strip() or "code exited non-zero")
+    return stdout.decode().strip()
 
 
 async def _run_subprocess(code: str, timeout: int) -> str:
@@ -97,5 +103,7 @@ async def _run_subprocess(code: str, timeout: int) -> str:
         stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=timeout)
     except asyncio.TimeoutError:
         proc.kill()
-        return f"[error] timed out after {timeout}s"
-    return stdout.decode().strip() or stderr.decode().strip()
+        raise SandboxError(f"timed out after {timeout}s") from None
+    if proc.returncode != 0:
+        raise SandboxError(stderr.decode().strip() or "code exited non-zero")
+    return stdout.decode().strip()
