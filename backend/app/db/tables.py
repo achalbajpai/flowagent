@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 from sqlalchemy import (
+    Boolean,
     Column,
     DateTime,
     ForeignKey,
     Integer,
     MetaData,
+    Numeric,
     Table,
     Text,
 )
@@ -70,6 +72,9 @@ runs = Table(
     Column("input", JSONB),
     Column("output", JSONB),
     Column("error", Text),
+    Column("idempotency_key", Text),
+    Column("cost_usd", Numeric(12, 6)),
+    Column("tokens_total", Integer),
     Column("started_at", DateTime(timezone=True), nullable=False),
     Column("finished_at", DateTime(timezone=True)),
 )
@@ -83,5 +88,31 @@ run_events = Table(
     Column("type", run_event_type, nullable=False),
     Column("payload", JSONB),
     Column("duration_ms", Integer),
+    Column("cost_usd", Numeric(12, 6)),
+    Column("tokens", Integer),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+)
+
+failed_runs = Table(
+    "failed_runs",
+    metadata,
+    Column("id", UUID(as_uuid=True), primary_key=True),
+    Column("run_id", UUID(as_uuid=True), ForeignKey("runs.id", ondelete="CASCADE"), nullable=False),
+    Column("workflow_id", UUID(as_uuid=True), ForeignKey("workflows.id", ondelete="CASCADE"), nullable=False),
+    Column("node_id", Text, nullable=False),
+    Column("error", Text, nullable=False),
+    Column("retry_count", Integer, nullable=False),
+    Column("state", JSONB),
+    Column("resolved", Boolean, nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+)
+
+node_output_cache = Table(
+    "node_output_cache",
+    metadata,
+    Column("id", UUID(as_uuid=True), primary_key=True),
+    Column("cache_key", Text, nullable=False, unique=True),
+    Column("output", JSONB, nullable=False),
+    Column("expires_at", DateTime(timezone=True), nullable=False),
     Column("created_at", DateTime(timezone=True), nullable=False),
 )

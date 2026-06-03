@@ -6,6 +6,7 @@ import {
   timestamp,
   boolean,
   integer,
+  numeric,
   pgEnum,
   uniqueIndex,
   index,
@@ -112,10 +113,16 @@ export const runs = pgTable(
     input: jsonb("input"),
     output: jsonb("output"),
     error: text("error"),
+    idempotencyKey: text("idempotency_key"),
+    costUsd: numeric("cost_usd", { precision: 12, scale: 6 }),
+    tokensTotal: integer("tokens_total"),
     startedAt: timestamp("started_at").notNull().defaultNow(),
     finishedAt: timestamp("finished_at"),
   },
-  (t) => [index("runs_workflow_idx").on(t.workflowId)],
+  (t) => [
+    index("runs_workflow_idx").on(t.workflowId),
+    uniqueIndex("runs_idempotency_unique").on(t.workflowId, t.idempotencyKey),
+  ],
 );
 
 export const runEvents = pgTable(
@@ -129,7 +136,41 @@ export const runEvents = pgTable(
     type: runEventTypeEnum("type").notNull(),
     payload: jsonb("payload"),
     durationMs: integer("duration_ms"),
+    costUsd: numeric("cost_usd", { precision: 12, scale: 6 }),
+    tokens: integer("tokens"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
   },
   (t) => [index("run_events_run_idx").on(t.runId)],
+);
+
+export const failedRuns = pgTable(
+  "failed_runs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    runId: uuid("run_id")
+      .notNull()
+      .references(() => runs.id, { onDelete: "cascade" }),
+    workflowId: uuid("workflow_id")
+      .notNull()
+      .references(() => workflows.id, { onDelete: "cascade" }),
+    nodeId: text("node_id").notNull(),
+    error: text("error").notNull(),
+    retryCount: integer("retry_count").notNull().default(0),
+    state: jsonb("state"),
+    resolved: boolean("resolved").notNull().default(false),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("failed_runs_workflow_idx").on(t.workflowId)],
+);
+
+export const nodeOutputCache = pgTable(
+  "node_output_cache",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    cacheKey: text("cache_key").notNull().unique(),
+    output: jsonb("output").notNull(),
+    expiresAt: timestamp("expires_at").notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("node_output_cache_expiry_idx").on(t.expiresAt)],
 );
