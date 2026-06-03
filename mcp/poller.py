@@ -17,10 +17,10 @@ from settings import get_settings
 log = structlog.get_logger("flowagent.mcp.poller")
 
 _QUERY = """
-    select id::text, user_id, name, slug, description, updated_at
+    select id::text, user_id, name, slug, description, mcp_inputs, published_at as updated_at
     from workflows
-    where updated_at > $1
-    order by updated_at
+    where published_at is not null and published_at > $1
+    order by published_at
 """
 
 
