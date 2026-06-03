@@ -27,6 +27,9 @@ class Settings(BaseSettings):
 
     redis_url: str = ""
 
+    queue_redis_url: str = "redis://localhost:6379"
+    use_queue: bool = True
+
     sandbox_image: str = "python:3.12-alpine"
 
     hmac_secret: str = "change-me-dev-only"

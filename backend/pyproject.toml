@@ -20,6 +20,8 @@ dependencies = [
     "resend==2.6.0",
     "tavily-python==0.5.1",
     "simpleeval==1.0.3",
+    "arq==0.26.3",
+    "redis==5.2.1",
 ]
 
 [tool.uv]
