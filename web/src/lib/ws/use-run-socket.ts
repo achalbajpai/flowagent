@@ -6,7 +6,11 @@ import type { NodeStatus } from "@/components/canvas/base-node";
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 const WS_URL = process.env.NEXT_PUBLIC_WS_URL ?? "ws://localhost:8000";
 
+const MAX_RECONNECT_ATTEMPTS = 6;
+const MAX_RECONNECT_DELAY_MS = 5000;
+
 export interface RunEvent {
+  id?: string;
   nodeId: string;
   type: string;
   payload: Record<string, unknown> | null;
@@ -14,47 +18,114 @@ export interface RunEvent {
 
 export type RunStatus = "idle" | "running" | "paused" | "done" | "error";
 
+function isTerminal(status: RunStatus): boolean {
+  return status === "done" || status === "error";
+}
+
 export function useRunSocket() {
   const [statuses, setStatuses] = useState<Record<string, NodeStatus>>({});
   const [runStatus, setRunStatus] = useState<RunStatus>("idle");
   const [runId, setRunId] = useState<string | null>(null);
-  const socketRef = useRef<WebSocket | null>(null);
 
-  const applyEvent = useCallback((event: RunEvent) => {
-    if (event.type === "run_status") {
-      const status = (event.payload?.status as RunStatus) ?? "running";
-      setRunStatus(status);
-      return;
-    }
-    const next: NodeStatus | null =
-      event.type === "node_start"
-        ? "running"
-        : event.type === "node_finish"
-          ? "done"
-          : event.type === "node_error"
-            ? "error"
-            : event.type === "interrupt"
-              ? "pending"
-              : null;
-    if (next) {
-      setStatuses((prev) => ({ ...prev, [event.nodeId]: next }));
+  const socketRef = useRef<WebSocket | null>(null);
+  const lastEventIdRef = useRef<string | null>(null);
+  const reconnectAttemptsRef = useRef(0);
+  const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const runStatusRef = useRef<RunStatus>("idle");
+  const intentionalCloseRef = useRef(false);
+
+  const setRunStatusTracked = useCallback((status: RunStatus) => {
+    runStatusRef.current = status;
+    setRunStatus(status);
+  }, []);
+
+  const applyEvent = useCallback(
+    (event: RunEvent) => {
+      if (event.type === "run_status") {
+        const status = (event.payload?.status as RunStatus) ?? "running";
+        setRunStatusTracked(status);
+        return;
+      }
+      const next: NodeStatus | null =
+        event.type === "node_start"
+          ? "running"
+          : event.type === "node_finish"
+            ? "done"
+            : event.type === "node_error"
+              ? "error"
+              : event.type === "interrupt"
+                ? "pending"
+                : null;
+      if (next) {
+        setStatuses((prev) => ({ ...prev, [event.nodeId]: next }));
+      }
+    },
+    [setRunStatusTracked],
+  );
+
+  const clearReconnectTimer = useCallback(() => {
+    if (reconnectTimerRef.current) {
+      clearTimeout(reconnectTimerRef.current);
+      reconnectTimerRef.current = null;
     }
   }, []);
 
   const connect = useCallback(
     (id: string) => {
+      intentionalCloseRef.current = true;
       socketRef.current?.close();
-      const ws = new WebSocket(`${WS_URL}/ws/runs/${id}`);
-      ws.onmessage = (msg) => applyEvent(JSON.parse(msg.data));
+      intentionalCloseRef.current = false;
+
+      const cursor = lastEventIdRef.current;
+      const url = cursor
+        ? `${WS_URL}/ws/runs/${id}?after=${encodeURIComponent(cursor)}`
+        : `${WS_URL}/ws/runs/${id}`;
+      const ws = new WebSocket(url);
+
+      ws.onopen = () => {
+        reconnectAttemptsRef.current = 0;
+      };
+
+      ws.onmessage = (msg) => {
+        const data = JSON.parse(msg.data);
+        if (data?.type === "ping") {
+          return;
+        }
+        if (typeof data?.id === "string") {
+          lastEventIdRef.current = data.id;
+        }
+        applyEvent(data as RunEvent);
+      };
+
+      ws.onclose = () => {
+        if (intentionalCloseRef.current) {
+          return;
+        }
+        if (isTerminal(runStatusRef.current)) {
+          return;
+        }
+        if (reconnectAttemptsRef.current >= MAX_RECONNECT_ATTEMPTS) {
+          return;
+        }
+        const attempt = reconnectAttemptsRef.current;
+        reconnectAttemptsRef.current += 1;
+        const delay = Math.min(500 * 2 ** attempt, MAX_RECONNECT_DELAY_MS);
+        clearReconnectTimer();
+        reconnectTimerRef.current = setTimeout(() => connect(id), delay);
+      };
+
       socketRef.current = ws;
     },
-    [applyEvent],
+    [applyEvent, clearReconnectTimer],
   );
 
   const startRun = useCallback(
     async (workflowId: string, input: string) => {
+      clearReconnectTimer();
+      reconnectAttemptsRef.current = 0;
+      lastEventIdRef.current = null;
       setStatuses({});
-      setRunStatus("running");
+      setRunStatusTracked("running");
       const res = await fetch(`${API_URL}/run/${workflowId}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -65,10 +136,17 @@ export function useRunSocket() {
       connect(data.run_id);
       return data.run_id as string;
     },
-    [connect],
+    [connect, clearReconnectTimer, setRunStatusTracked],
   );
 
-  useEffect(() => () => socketRef.current?.close(), []);
+  useEffect(
+    () => () => {
+      intentionalCloseRef.current = true;
+      clearReconnectTimer();
+      socketRef.current?.close();
+    },
+    [clearReconnectTimer],
+  );
 
   return { statuses, runStatus, runId, startRun };
 }

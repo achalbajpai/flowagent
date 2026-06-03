@@ -14,6 +14,8 @@ from app.settings import get_settings
 
 log = get_logger("flowagent.ws")
 
+HEARTBEAT_INTERVAL_SECONDS = 15
+
 
 def _channel(run_id: str) -> str:
     return f"flowagent:run:{run_id}"
@@ -23,6 +25,7 @@ class RunSocketManager:
     def __init__(self) -> None:
         self._connections: dict[str, set[WebSocket]] = defaultdict(set)
         self._subscribers: dict[str, asyncio.Task[None]] = {}
+        self._heartbeats: dict[WebSocket, asyncio.Task[None]] = {}
         self._lock = asyncio.Lock()
         self._redis = None
 
@@ -42,15 +45,33 @@ class RunSocketManager:
             self._connections[run_id].add(websocket)
             if run_id not in self._subscribers and self._get_redis() is not None:
                 self._subscribers[run_id] = asyncio.create_task(self._subscribe(run_id))
+            self._heartbeats[websocket] = asyncio.create_task(
+                self._heartbeat(run_id, websocket)
+            )
 
     async def disconnect(self, run_id: str, websocket: WebSocket) -> None:
         async with self._lock:
             self._connections[run_id].discard(websocket)
+            heartbeat = self._heartbeats.pop(websocket, None)
             if not self._connections[run_id]:
                 self._connections.pop(run_id, None)
                 task = self._subscribers.pop(run_id, None)
                 if task:
                     task.cancel()
+        if heartbeat:
+            heartbeat.cancel()
+
+    async def _heartbeat(self, run_id: str, websocket: WebSocket) -> None:
+        try:
+            while True:
+                await asyncio.sleep(HEARTBEAT_INTERVAL_SECONDS)
+                try:
+                    await websocket.send_json({"type": "ping"})
+                except Exception:
+                    await self.disconnect(run_id, websocket)
+                    return
+        except asyncio.CancelledError:
+            pass
 
     async def broadcast(self, run_id: str, event: dict[str, Any]) -> None:
         redis = self._get_redis()

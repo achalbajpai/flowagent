@@ -90,11 +90,20 @@ async def retry_failed(failed_run_id: str, workflow_id: str):
 
 @router.websocket("/ws/runs/{run_id}")
 async def run_socket(websocket: WebSocket, run_id: str):
+    cursor = websocket.query_params.get("after") or websocket.query_params.get("cursor")
     await manager.connect(run_id, websocket)
     try:
-        for event in await repo.list_events(run_id):
+        events = await repo.list_events(run_id)
+        if cursor:
+            resume_index = next(
+                (i + 1 for i, e in enumerate(events) if str(e["id"]) == cursor),
+                len(events),
+            )
+            events = events[resume_index:]
+        for event in events:
             await websocket.send_json(
                 {
+                    "id": str(event["id"]),
                     "nodeId": event["node_id"],
                     "type": event["type"],
                     "payload": event["payload"],
