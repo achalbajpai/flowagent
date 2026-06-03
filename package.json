@@ -8,9 +8,10 @@
     "node": ">=20"
   },
   "scripts": {
-    "dev": "concurrently -k -n web,api,mcp -c cyan,magenta,yellow \"pnpm dev:web\" \"pnpm dev:api\" \"pnpm dev:mcp\"",
+    "dev": "concurrently -k -n web,api,worker,mcp -c cyan,magenta,green,yellow \"pnpm dev:web\" \"pnpm dev:api\" \"pnpm dev:worker\" \"pnpm dev:mcp\"",
     "dev:web": "pnpm --filter web dev",
     "dev:api": "cd backend && uv run uvicorn app.main:app --reload --port 8000",
+    "dev:worker": "cd backend && uv run arq app.queue.worker.WorkerSettings",
     "dev:mcp": "cd mcp && FASTMCP_SHOW_SERVER_BANNER=false uv run python -m server",
     "db:up": "docker compose up -d",
     "db:down": "docker compose down",
