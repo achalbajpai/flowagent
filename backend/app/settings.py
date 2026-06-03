@@ -33,6 +33,7 @@ class Settings(BaseSettings):
     sandbox_image: str = "python:3.12-alpine"
 
     hmac_secret: str = "change-me-dev-only"
+    encryption_key: str = "change-me-dev-only-encryption"
 
     app_base_url: str = "http://localhost:3000"
     api_base_url: str = "http://localhost:8000"

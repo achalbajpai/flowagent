@@ -92,11 +92,33 @@ export const workflows = pgTable(
     slug: text("slug").notNull(),
     description: text("description").notNull().default(""),
     graph: jsonb("graph").notNull().default({ nodes: [], edges: [] }),
+    publishedGraph: jsonb("published_graph"),
+    publishedAt: timestamp("published_at"),
+    mcpKey: text("mcp_key"),
+    mcpInputs: jsonb("mcp_inputs"),
     schemaVersion: integer("schema_version").notNull().default(1),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },
   (t) => [uniqueIndex("workflows_user_slug_unique").on(t.userId, t.slug)],
+);
+
+export const credentials = pgTable(
+  "credentials",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    slug: text("slug").notNull(),
+    type: text("type").notNull().default("api_key"),
+    ciphertext: text("ciphertext").notNull(),
+    lastUsedAt: timestamp("last_used_at"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("credentials_user_slug_unique").on(t.userId, t.slug)],
 );
 
 export const runs = pgTable(

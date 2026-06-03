@@ -57,7 +57,25 @@ workflows = Table(
     Column("slug", Text, nullable=False),
     Column("description", Text, nullable=False),
     Column("graph", JSONB, nullable=False),
+    Column("published_graph", JSONB),
+    Column("published_at", DateTime(timezone=True)),
+    Column("mcp_key", Text),
+    Column("mcp_inputs", JSONB),
     Column("schema_version", Integer, nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+    Column("updated_at", DateTime(timezone=True), nullable=False),
+)
+
+credentials = Table(
+    "credentials",
+    metadata,
+    Column("id", UUID(as_uuid=True), primary_key=True),
+    Column("user_id", Text, ForeignKey("user.id", ondelete="CASCADE"), nullable=False),
+    Column("name", Text, nullable=False),
+    Column("slug", Text, nullable=False),
+    Column("type", Text, nullable=False),
+    Column("ciphertext", Text, nullable=False),
+    Column("last_used_at", DateTime(timezone=True)),
     Column("created_at", DateTime(timezone=True), nullable=False),
     Column("updated_at", DateTime(timezone=True), nullable=False),
 )
