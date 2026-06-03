@@ -28,14 +28,12 @@ class NodeExecutionError(Exception):
         self.message = message
 
 
-def _entry_node(nodes: list[dict], edges: list[dict]) -> str:
+def _entry_nodes(nodes: list[dict], edges: list[dict]) -> list[str]:
     targets = {edge["target"] for edge in edges}
     entries = [n["id"] for n in nodes if n["id"] not in targets]
     if not entries:
         raise GraphValidationError("No entry node - the graph has a cycle.")
-    if len(entries) > 1 and len(nodes) > 1:
-        raise GraphValidationError("Multiple entry nodes - connect them into one start.")
-    return entries[0]
+    return entries
 
 
 def _wrap_handler(node: dict[str, Any], run_id: str):
@@ -98,8 +96,8 @@ def build_graph(workflow_graph: dict[str, Any], run_id: str, checkpointer):
             raise GraphValidationError(f"Unknown node type: {node['type']}")
         builder.add_node(node["id"], _wrap_handler(node, run_id))
 
-    entry = _entry_node(nodes, edges)
-    builder.add_edge(START, entry)
+    for entry in _entry_nodes(nodes, edges):
+        builder.add_edge(START, entry)
 
     outgoing: dict[str, list[dict]] = {n["id"]: [] for n in nodes}
     for edge in edges:

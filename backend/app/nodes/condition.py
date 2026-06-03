@@ -29,6 +29,17 @@ def evaluate(expression: str, state: GraphState) -> bool:
 
 
 async def handle(state: GraphState, config: dict[str, Any]) -> dict[str, Any]:
+    cases = config.get("cases")
+    if cases:
+        for case in cases:
+            if evaluate(case.get("expression", "False"), state):
+                branch = case.get("name", "false")
+                log.info("condition.switch", branch=branch)
+                return {"branch": branch}
+        fallback = config.get("fallback", "false")
+        log.info("condition.fallback", branch=fallback)
+        return {"branch": fallback}
+
     result = evaluate(config.get("expression", "True"), state)
     branch = "true" if result else "false"
     log.info("condition.done", branch=branch)

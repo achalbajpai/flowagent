@@ -3,7 +3,19 @@
 from __future__ import annotations
 
 from app.graph.state import NodeHandler
-from app.nodes import approve, code_node, condition, email, http_node, llm, search
+from app.nodes import (
+    approve,
+    code_node,
+    condition,
+    delay,
+    email,
+    http_node,
+    llm,
+    loop,
+    merge,
+    search,
+    subworkflow,
+)
 
 NODE_HANDLERS: dict[str, NodeHandler] = {
     "llm": llm.handle,
@@ -13,6 +25,10 @@ NODE_HANDLERS: dict[str, NodeHandler] = {
     "email": email.handle,
     "condition": condition.handle,
     "approve": approve.handle,
+    "subworkflow": subworkflow.handle,
+    "loop": loop.handle,
+    "merge": merge.handle,
+    "delay": delay.handle,
 }
 
 BRANCHING_TYPES = {"condition", "approve"}
