@@ -7,12 +7,16 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+import asyncio
+
 from app.logging_config import configure_logging, get_logger
 from app.routes.approve import router as approve_router
 from app.routes.replay import router as replay_router
 from app.routes.run import router as run_router
 from app.routes.runs_extra import router as runs_extra_router
+from app.routes.triggers import router as triggers_router
 from app.settings import get_settings
+from app.triggers.scheduler import scheduler_loop
 
 configure_logging()
 log = get_logger("flowagent.backend")
@@ -27,7 +31,9 @@ async def lifespan(app: FastAPI):
         search_enabled=settings.search_enabled,
         email_enabled=settings.email_enabled,
     )
+    scheduler_task = asyncio.create_task(scheduler_loop())
     yield
+    scheduler_task.cancel()
     log.info("backend.shutdown")
 
 
@@ -55,6 +61,7 @@ def create_app() -> FastAPI:
     app.include_router(approve_router)
     app.include_router(replay_router)
     app.include_router(runs_extra_router)
+    app.include_router(triggers_router)
     return app
 
 

@@ -24,6 +24,7 @@ class Settings(BaseSettings):
     tavily_api_key: str = ""
     resend_api_key: str = ""
     resend_from_email: str = "onboarding@resend.dev"
+    openai_api_key: str = ""
 
     redis_url: str = ""
 

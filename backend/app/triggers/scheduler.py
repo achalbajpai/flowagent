@@ -1,0 +1,78 @@
+"""Cron scheduler - fires enabled cron triggers and enqueues their workflows."""
+
+from __future__ import annotations
+
+import asyncio
+from datetime import datetime, timezone
+
+from croniter import croniter
+from sqlalchemy import select, update
+
+from app.db import repo
+from app.db.client import get_engine
+from app.db.tables import triggers, workflows
+from app.logging_config import get_logger
+from app.queue import broker
+
+log = get_logger("flowagent.scheduler")
+
+POLL_SECONDS = 30
+
+
+async def _due_cron_triggers(now: datetime) -> list[dict]:
+    stmt = select(triggers).where(
+        triggers.c.type == "cron", triggers.c.enabled.is_(True)
+    )
+    async with get_engine().connect() as conn:
+        rows = (await conn.execute(stmt)).mappings().all()
+
+    due = []
+    for row in rows:
+        if not row["cron"]:
+            continue
+        base = row["last_fired_at"] or row["created_at"]
+        try:
+            next_run = croniter(row["cron"], base).get_next(datetime)
+        except (ValueError, KeyError):
+            continue
+        if next_run <= now:
+            due.append(dict(row))
+    return due
+
+
+async def _fire(trigger_row: dict, now: datetime) -> None:
+    stmt = select(workflows.c.graph, workflows.c.schema_version).where(
+        workflows.c.id == trigger_row["workflow_id"]
+    )
+    async with get_engine().connect() as conn:
+        wf = (await conn.execute(stmt)).mappings().first()
+    if not wf:
+        return
+
+    from app.graph.migrate import migrate_graph
+
+    graph, _ = migrate_graph(wf["graph"], wf.get("schema_version", 1))
+    run_id = await repo.create_run(
+        str(trigger_row["workflow_id"]), trigger_row["user_id"], {"input": ""}
+    )
+    await broker.enqueue_start(run_id, graph, "")
+
+    async with get_engine().begin() as conn:
+        await conn.execute(
+            update(triggers)
+            .where(triggers.c.id == trigger_row["id"])
+            .values(last_fired_at=now)
+        )
+    log.info("scheduler.fired", trigger=str(trigger_row["id"]))
+
+
+async def scheduler_loop() -> None:
+    log.info("scheduler.started", interval=POLL_SECONDS)
+    while True:
+        try:
+            now = datetime.now(timezone.utc)
+            for trigger_row in await _due_cron_triggers(now):
+                await _fire(trigger_row, now)
+        except Exception as exc:
+            log.warning("scheduler.error", error=str(exc))
+        await asyncio.sleep(POLL_SECONDS)

@@ -13,8 +13,11 @@ from app.nodes import (
     llm,
     loop,
     merge,
+    rag,
     search,
     subworkflow,
+    transform,
+    trigger,
 )
 
 NODE_HANDLERS: dict[str, NodeHandler] = {
@@ -29,6 +32,9 @@ NODE_HANDLERS: dict[str, NodeHandler] = {
     "loop": loop.handle,
     "merge": merge.handle,
     "delay": delay.handle,
+    "transform": transform.handle,
+    "rag": rag.handle,
+    "trigger": trigger.handle,
 }
 
 BRANCHING_TYPES = {"condition", "approve"}
