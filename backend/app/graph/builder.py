@@ -82,9 +82,44 @@ async def _emit(
     )
 
 
+def _is_executable(node: dict) -> bool:
+    if node.get("type") == "note":
+        return False
+    return not node.get("data", {}).get("disabled", False)
+
+
+def _bridge_disabled(nodes: list[dict], edges: list[dict]) -> tuple[list[dict], list[dict]]:
+    executable = [n for n in nodes if _is_executable(n)]
+    executable_ids = {n["id"] for n in executable}
+    skipped = {n["id"] for n in nodes if n["id"] not in executable_ids}
+
+    incoming = {n["id"]: [] for n in nodes}
+    outgoing = {n["id"]: [] for n in nodes}
+    for edge in edges:
+        if edge["source"] in incoming and edge["target"] in incoming:
+            outgoing[edge["source"]].append(edge["target"])
+            incoming[edge["target"]].append(edge["source"])
+
+    bridged: list[dict] = []
+    for edge in edges:
+        src, tgt = edge["source"], edge["target"]
+        if src in skipped or tgt in skipped:
+            continue
+        bridged.append(edge)
+
+    for node_id in skipped:
+        for src in incoming.get(node_id, []):
+            for tgt in outgoing.get(node_id, []):
+                if src in executable_ids and tgt in executable_ids:
+                    bridged.append({"id": f"bridge_{src}_{tgt}", "source": src, "target": tgt})
+
+    return executable, bridged
+
+
 def build_graph(workflow_graph: dict[str, Any], run_id: str, checkpointer):
-    nodes = workflow_graph.get("nodes", [])
-    edges = workflow_graph.get("edges", [])
+    raw_nodes = workflow_graph.get("nodes", [])
+    raw_edges = workflow_graph.get("edges", [])
+    nodes, edges = _bridge_disabled(raw_nodes, raw_edges)
     if not nodes:
         raise GraphValidationError("Workflow has no nodes.")
 

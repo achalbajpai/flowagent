@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ReactFlow,
   ReactFlowProvider,
@@ -19,9 +19,17 @@ import {
 import "@xyflow/react/dist/style.css";
 import { nanoid } from "nanoid";
 import { nodeTypes } from "./node-types";
+import type { FlowNodeData } from "./node-types";
 import { Palette } from "./palette";
 import { ConfigSidebar } from "./config-sidebar";
 import { CanvasToolbar } from "./canvas-toolbar";
+import { CommandPalette, type CommandActions } from "./command-palette";
+import { ContextMenu, type ContextMenuState } from "./context-menu";
+import { NodeSearch } from "./node-search";
+import { useUndoRedo } from "./use-undo-redo";
+import { useKeyboardShortcuts } from "./use-keyboard-shortcuts";
+import { layoutGraph } from "./auto-layout";
+import { zoomToNode } from "./zoom-to-node";
 import { defaultConfig } from "@/lib/workflow/registry";
 import type { NodeType } from "@/lib/workflow/types";
 import { useRunSocket } from "@/lib/ws/use-run-socket";
@@ -34,6 +42,8 @@ interface Props {
   initialEdges: Edge[];
 }
 
+const PASTE_OFFSET = 32;
+
 function CanvasInner({
   workflowId,
   initialName,
@@ -44,32 +54,52 @@ function CanvasInner({
   const [nodes, setNodes, onNodesChange] = useNodesState(initialNodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState(initialEdges);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [commandOpen, setCommandOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [menu, setMenu] = useState<ContextMenuState | null>(null);
   const wrapper = useRef<HTMLDivElement>(null);
-  const { screenToFlowPosition } = useReactFlow();
+  const clipboard = useRef<Node[]>([]);
+  const runRef = useRef<(() => void) | null>(null);
+
+  const { screenToFlowPosition, fitView, setCenter } = useReactFlow();
   const { statuses, runStatus, startRun } = useRunSocket();
 
-  const styledNodes = nodes.map((n) => ({
-    ...n,
-    data: { ...n.data, status: statuses[n.id] ?? "idle" },
-  }));
+  const nodesRef = useRef(nodes);
+  const edgesRef = useRef(edges);
+  useEffect(() => {
+    nodesRef.current = nodes;
+    edgesRef.current = edges;
+  }, [nodes, edges]);
 
-  const onConnect = useCallback(
-    (connection: Connection) => setEdges((eds) => addEdge(connection, eds)),
-    [setEdges],
+  const { takeSnapshot, undo, redo } = useUndoRedo({
+    getGraph: () => ({ nodes: nodesRef.current, edges: edgesRef.current }),
+    setGraph: ({ nodes: n, edges: e }) => {
+      setNodes(n);
+      setEdges(e);
+    },
+  });
+
+  const styledNodes = useMemo(
+    () =>
+      nodes.map((n) =>
+        n.type === "note"
+          ? n
+          : { ...n, data: { ...n.data, status: statuses[n.id] ?? "idle" } },
+      ),
+    [nodes, statuses],
   );
 
-  const onDrop = useCallback(
-    (event: React.DragEvent) => {
-      event.preventDefault();
-      const type = event.dataTransfer.getData(
-        "application/flowagent-node",
-      ) as NodeType;
-      if (!type) return;
+  const onConnect = useCallback(
+    (connection: Connection) => {
+      takeSnapshot();
+      setEdges((eds) => addEdge(connection, eds));
+    },
+    [setEdges, takeSnapshot],
+  );
 
-      const position = screenToFlowPosition({
-        x: event.clientX,
-        y: event.clientY,
-      });
+  const insertNode = useCallback(
+    (type: NodeType, position: { x: number; y: number }) => {
+      takeSnapshot();
       const newNode: Node = {
         id: nanoid(8),
         type,
@@ -78,32 +108,236 @@ function CanvasInner({
       };
       setNodes((nds) => nds.concat(newNode));
     },
-    [screenToFlowPosition, setNodes],
+    [setNodes, takeSnapshot],
+  );
+
+  const centerPosition = useCallback(() => {
+    const bounds = wrapper.current?.getBoundingClientRect();
+    if (!bounds) return { x: 0, y: 0 };
+    return screenToFlowPosition({
+      x: bounds.x + bounds.width / 2,
+      y: bounds.y + bounds.height / 2,
+    });
+  }, [screenToFlowPosition]);
+
+  const addNoteNode = useCallback(() => {
+    takeSnapshot();
+    const noteNode: Node = {
+      id: nanoid(8),
+      type: "note",
+      position: centerPosition(),
+      width: 220,
+      height: 140,
+      data: { kind: "note", text: "", color: "amber" },
+    };
+    setNodes((nds) => nds.concat(noteNode));
+  }, [centerPosition, setNodes, takeSnapshot]);
+
+  const onDrop = useCallback(
+    (event: React.DragEvent) => {
+      event.preventDefault();
+      const type = event.dataTransfer.getData(
+        "application/flowagent-node",
+      ) as NodeType;
+      if (!type) return;
+      insertNode(type, screenToFlowPosition({ x: event.clientX, y: event.clientY }));
+    },
+    [screenToFlowPosition, insertNode],
   );
 
   const updateConfig = useCallback(
     (nodeId: string, config: Record<string, unknown>) => {
+      takeSnapshot();
       setNodes((nds) =>
         nds.map((n) =>
           n.id === nodeId ? { ...n, data: { ...n.data, config } } : n,
         ),
       );
     },
-    [setNodes],
+    [setNodes, takeSnapshot],
   );
 
   const deleteNode = useCallback(
     (nodeId: string) => {
+      takeSnapshot();
       setNodes((nds) => nds.filter((n) => n.id !== nodeId));
       setEdges((eds) =>
         eds.filter((e) => e.source !== nodeId && e.target !== nodeId),
       );
-      setSelectedId(null);
+      setSelectedId((current) => (current === nodeId ? null : current));
     },
-    [setNodes, setEdges],
+    [setNodes, setEdges, takeSnapshot],
+  );
+
+  const deleteSelected = useCallback(() => {
+    const selectedNodeIds = new Set(
+      nodesRef.current.filter((n) => n.selected).map((n) => n.id),
+    );
+    if (selectedId) selectedNodeIds.add(selectedId);
+    if (selectedNodeIds.size === 0) return;
+    takeSnapshot();
+    setNodes((nds) => nds.filter((n) => !selectedNodeIds.has(n.id)));
+    setEdges((eds) =>
+      eds.filter(
+        (e) => !selectedNodeIds.has(e.source) && !selectedNodeIds.has(e.target),
+      ),
+    );
+    setSelectedId(null);
+  }, [selectedId, setNodes, setEdges, takeSnapshot]);
+
+  const duplicateNodes = useCallback(
+    (sources: Node[]) => {
+      if (sources.length === 0) return;
+      takeSnapshot();
+      const copies = sources.map((n) => ({
+        ...n,
+        id: nanoid(8),
+        position: { x: n.position.x + PASTE_OFFSET, y: n.position.y + PASTE_OFFSET },
+        selected: false,
+        data: { ...n.data },
+      }));
+      setNodes((nds) =>
+        nds.map((n) => ({ ...n, selected: false })).concat(copies),
+      );
+    },
+    [setNodes, takeSnapshot],
+  );
+
+  const copySelected = useCallback(() => {
+    const selected = nodesRef.current.filter(
+      (n) => n.selected || n.id === selectedId,
+    );
+    clipboard.current = selected.map((n) => ({ ...n, data: { ...n.data } }));
+  }, [selectedId]);
+
+  const pasteClipboard = useCallback(() => {
+    duplicateNodes(clipboard.current);
+  }, [duplicateNodes]);
+
+  const duplicateSelected = useCallback(() => {
+    duplicateNodes(
+      nodesRef.current.filter((n) => n.selected || n.id === selectedId),
+    );
+  }, [duplicateNodes, selectedId]);
+
+  const selectAll = useCallback(() => {
+    setNodes((nds) => nds.map((n) => ({ ...n, selected: true })));
+  }, [setNodes]);
+
+  const deselect = useCallback(() => {
+    setSelectedId(null);
+    setNodes((nds) => nds.map((n) => ({ ...n, selected: false })));
+    setMenu(null);
+    setCommandOpen(false);
+    setSearchOpen(false);
+  }, [setNodes]);
+
+  const applyAutoLayout = useCallback(() => {
+    takeSnapshot();
+    setNodes(layoutGraph(nodesRef.current, edgesRef.current));
+    requestAnimationFrame(() => fitView({ duration: 400, padding: 0.2 }));
+  }, [setNodes, takeSnapshot, fitView]);
+
+  const focusNode = useCallback(
+    (node: Node) => {
+      setSelectedId(node.id);
+      setNodes((nds) =>
+        nds.map((n) => ({ ...n, selected: n.id === node.id })),
+      );
+      zoomToNode(setCenter, node);
+    },
+    [setNodes, setCenter],
+  );
+
+  const toggleDisabled = useCallback(
+    (node: Node) => {
+      takeSnapshot();
+      const next = !(node.data as FlowNodeData).disabled;
+      setNodes((nds) =>
+        nds.map((n) =>
+          n.id === node.id ? { ...n, data: { ...n.data, disabled: next } } : n,
+        ),
+      );
+    },
+    [setNodes, takeSnapshot],
+  );
+
+  const setColorLabel = useCallback(
+    (node: Node, colorLabel: string | undefined) => {
+      takeSnapshot();
+      setNodes((nds) =>
+        nds.map((n) =>
+          n.id === node.id
+            ? { ...n, data: { ...n.data, colorLabel } }
+            : n,
+        ),
+      );
+    },
+    [setNodes, takeSnapshot],
+  );
+
+  const addNodeAtScreen = useCallback(
+    (type: NodeType, screenX: number, screenY: number) => {
+      insertNode(type, screenToFlowPosition({ x: screenX, y: screenY }));
+    },
+    [insertNode, screenToFlowPosition],
+  );
+
+  const runWorkflow = useCallback(() => {
+    runRef.current?.();
+  }, []);
+
+  const saveWorkflow = useCallback(() => {
+    document
+      .querySelector<HTMLButtonElement>("[data-canvas-save]")
+      ?.click();
+  }, []);
+
+  const commandActions = useMemo<CommandActions>(
+    () => ({
+      onAddNode: (type) => insertNode(type, centerPosition()),
+      onAddNote: addNoteNode,
+      onRun: runWorkflow,
+      onSave: saveWorkflow,
+      onFitView: () => fitView({ duration: 400, padding: 0.2 }),
+      onAutoLayout: applyAutoLayout,
+    }),
+    [insertNode, centerPosition, addNoteNode, runWorkflow, saveWorkflow, fitView, applyAutoLayout],
+  );
+
+  useKeyboardShortcuts({
+    onUndo: undo,
+    onRedo: redo,
+    onCopy: copySelected,
+    onPaste: pasteClipboard,
+    onDuplicate: duplicateSelected,
+    onDelete: deleteSelected,
+    onSelectAll: selectAll,
+    onDeselect: deselect,
+    onFitView: () => fitView({ duration: 400, padding: 0.2 }),
+    onCommandPalette: () => setCommandOpen((v) => !v),
+    onSearch: () => setSearchOpen(true),
+    onRun: runWorkflow,
+  });
+
+  const onNodeContextMenu = useCallback(
+    (event: React.MouseEvent, node: Node) => {
+      event.preventDefault();
+      setMenu({ x: event.clientX, y: event.clientY, node });
+    },
+    [],
+  );
+
+  const onPaneContextMenu = useCallback(
+    (event: React.MouseEvent | MouseEvent) => {
+      event.preventDefault();
+      setMenu({ x: event.clientX, y: event.clientY, node: null });
+    },
+    [],
   );
 
   const selectedNode = nodes.find((n) => n.id === selectedId) ?? null;
+  const inspectorNode = selectedNode?.type === "note" ? null : selectedNode;
 
   return (
     <div className="flex h-full flex-col">
@@ -114,9 +348,12 @@ function CanvasInner({
         getGraph={() => ({ nodes, edges })}
         runStatus={runStatus}
         onRun={(input) => startRun(workflowId, input)}
+        registerRun={(fn) => {
+          runRef.current = fn;
+        }}
       />
       <div className="flex flex-1 overflow-hidden">
-        <Palette />
+        <Palette onAddNote={addNoteNode} onAutoLayout={applyAutoLayout} />
         <div
           ref={wrapper}
           className="relative flex-1"
@@ -134,6 +371,10 @@ function CanvasInner({
             onConnect={onConnect}
             onNodeClick={(_, node) => setSelectedId(node.id)}
             onPaneClick={() => setSelectedId(null)}
+            onNodeDragStart={() => takeSnapshot()}
+            onNodeContextMenu={onNodeContextMenu}
+            onPaneContextMenu={onPaneContextMenu}
+            onSelectionContextMenu={onPaneContextMenu}
             nodeTypes={nodeTypes}
             fitView
             proOptions={{ hideAttribution: true }}
@@ -146,13 +387,42 @@ function CanvasInner({
               nodeColor="var(--color-accent)"
             />
           </ReactFlow>
+          <NodeSearch
+            open={searchOpen}
+            nodes={nodes}
+            onClose={() => setSearchOpen(false)}
+            onPick={focusNode}
+          />
         </div>
         <ConfigSidebar
-          node={selectedNode}
+          node={inspectorNode}
           onChange={updateConfig}
           onDelete={deleteNode}
         />
       </div>
+
+      <CommandPalette
+        open={commandOpen}
+        onClose={() => setCommandOpen(false)}
+        actions={commandActions}
+      />
+      <ContextMenu
+        state={menu}
+        onClose={() => setMenu(null)}
+        actions={{
+          onEdit: (node) => {
+            setSelectedId(node.id);
+            setNodes((nds) => nds.map((n) => ({ ...n, selected: n.id === node.id })));
+          },
+          onDuplicate: (node) => duplicateNodes([node]),
+          onToggleDisabled: toggleDisabled,
+          onSetColorLabel: setColorLabel,
+          onDelete: (node) => deleteNode(node.id),
+          onAddNode: addNodeAtScreen,
+          onFitView: () => fitView({ duration: 400, padding: 0.2 }),
+          onSelectAll: selectAll,
+        }}
+      />
     </div>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { ArrowLeft, Play } from "lucide-react";
 import type { Node, Edge } from "@xyflow/react";
@@ -17,6 +17,7 @@ interface Props {
   getGraph: () => { nodes: Node[]; edges: Edge[] };
   runStatus: RunStatus;
   onRun: (input: string) => void;
+  registerRun?: (run: () => void) => void;
 }
 
 export function CanvasToolbar({
@@ -26,12 +27,22 @@ export function CanvasToolbar({
   getGraph,
   runStatus,
   onRun,
+  registerRun,
 }: Props) {
   const [input, setInput] = useState("");
   const [name, setName] = useState(initialName);
   const [description, setDescription] = useState(initialDescription);
   const [message, setMessage] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const inputRef = useRef(input);
+
+  useEffect(() => {
+    inputRef.current = input;
+  }, [input]);
+
+  useEffect(() => {
+    registerRun?.(() => onRun(inputRef.current));
+  }, [registerRun, onRun]);
 
   function onSave() {
     setMessage(null);
@@ -75,7 +86,13 @@ export function CanvasToolbar({
         <span className="text-xs text-fg-muted">{runStatus}</span>
       )}
       <ThemeToggle />
-      <Button variant="secondary" size="sm" onClick={onSave} disabled={pending}>
+      <Button
+        variant="secondary"
+        size="sm"
+        onClick={onSave}
+        disabled={pending}
+        data-canvas-save
+      >
         {pending ? "Saving…" : "Save"}
       </Button>
       <Input

@@ -5,10 +5,13 @@ import type { NodeProps } from "@xyflow/react";
 import { BaseNode, type NodeStatus } from "./base-node";
 import { NODE_TYPES, type NodeType } from "@/lib/workflow/types";
 import { NODE_SPECS } from "@/lib/workflow/registry";
+import { NoteNode } from "./note-node";
 
 export interface FlowNodeData {
   config: Record<string, unknown>;
   status?: NodeStatus;
+  disabled?: boolean;
+  colorLabel?: string;
   [key: string]: unknown;
 }
 
@@ -27,6 +30,8 @@ function makeNodeComponent(type: NodeType) {
         selected={selected}
         status={nodeData.status}
         summary={summarize(type, nodeData.config)}
+        disabled={nodeData.disabled}
+        colorLabel={nodeData.colorLabel}
       />
     );
   }
@@ -34,6 +39,7 @@ function makeNodeComponent(type: NodeType) {
   return memo(NodeComponent);
 }
 
-export const nodeTypes = Object.fromEntries(
-  NODE_TYPES.map((type) => [type, makeNodeComponent(type)]),
-);
+export const nodeTypes = {
+  ...Object.fromEntries(NODE_TYPES.map((type) => [type, makeNodeComponent(type)])),
+  note: NoteNode,
+};

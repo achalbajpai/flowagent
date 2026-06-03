@@ -5,6 +5,7 @@ import { NODE_SPECS } from "@/lib/workflow/registry";
 import type { NodeType } from "@/lib/workflow/types";
 import { Kicker } from "@/components/brand/kicker";
 import { cn } from "@/lib/utils";
+import { COLOR_LABELS, colorToken } from "./colors";
 
 export type NodeStatus = "idle" | "pending" | "running" | "done" | "error";
 
@@ -21,24 +22,37 @@ export function BaseNode({
   selected,
   status = "idle",
   summary,
+  disabled,
+  colorLabel,
 }: {
   type: NodeType;
   selected?: boolean;
   status?: NodeStatus;
   summary?: string;
+  disabled?: boolean;
+  colorLabel?: string;
 }) {
   const spec = NODE_SPECS[type];
   const Icon = spec.icon;
+  const labelColor = colorToken(COLOR_LABELS, colorLabel);
 
   return (
     <div
       data-status={status}
       className={cn(
-        "w-56 rounded-md border border-border bg-surface ring-2 transition-shadow",
+        "relative w-56 overflow-hidden rounded-md border border-border bg-surface ring-2 transition-shadow",
         STATUS_RING[status],
         selected && "border-accent",
+        disabled && "opacity-50 grayscale",
       )}
     >
+      {labelColor && (
+        <span
+          aria-hidden
+          className="absolute inset-y-0 left-0 w-1"
+          style={{ background: labelColor }}
+        />
+      )}
       {type !== "llm" && type !== "search" && (
         <Handle type="target" position={Position.Left} className="bg-border-strong!" />
       )}
