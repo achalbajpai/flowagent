@@ -3,7 +3,7 @@
 import { eq, and, desc } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { requireUser } from "@/lib/session";
-import { workflowGraphSchema } from "./types";
+import { workflowGraphSchema, type WorkflowGraph } from "./types";
 import { validateGraph } from "./validate";
 import { migrateGraph, CURRENT_SCHEMA_VERSION } from "./migrate";
 
@@ -102,4 +102,25 @@ export async function deleteWorkflow(id: string) {
   await db
     .delete(schema.workflows)
     .where(and(eq(schema.workflows.id, id), eq(schema.workflows.userId, user.id)));
+}
+
+export async function publishWorkflow(id: string) {
+  const user = await requireUser();
+  const [row] = await db
+    .select()
+    .from(schema.workflows)
+    .where(and(eq(schema.workflows.id, id), eq(schema.workflows.userId, user.id)))
+    .limit(1);
+  if (!row) throw new Error("Workflow not found");
+
+  const validation = validateGraph(row.graph as WorkflowGraph);
+  if (!validation.ok) {
+    return { ok: false, errors: validation.errors };
+  }
+
+  await db
+    .update(schema.workflows)
+    .set({ publishedGraph: row.graph, publishedAt: new Date() })
+    .where(eq(schema.workflows.id, id));
+  return { ok: true, errors: [] };
 }
