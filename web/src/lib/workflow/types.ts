@@ -8,6 +8,10 @@ export const NODE_TYPES = [
   "email",
   "condition",
   "approve",
+  "subworkflow",
+  "loop",
+  "merge",
+  "delay",
 ] as const;
 
 export type NodeType = (typeof NODE_TYPES)[number];
@@ -50,6 +54,24 @@ export const nodeConfigSchemas = {
     approverEmail: z.string().default(""),
     message: z.string().default("A workflow is waiting for your approval."),
     timeoutHours: z.number().int().min(1).max(168).default(24),
+  }),
+  subworkflow: z.object({
+    workflowSlug: z.string().default(""),
+    inputTemplate: z.string().default("{{input}}"),
+    outputVar: z.string().default("subworkflow"),
+  }),
+  loop: z.object({
+    itemsVar: z.string().default("input"),
+    workflowSlug: z.string().default(""),
+    outputVar: z.string().default("loop"),
+  }),
+  merge: z.object({
+    sources: z.string().default(""),
+    strategy: z.enum(["object", "concat", "first"]).default("object"),
+    outputVar: z.string().default("merge"),
+  }),
+  delay: z.object({
+    seconds: z.number().int().min(1).max(3600).default(5),
   }),
 } satisfies Record<NodeType, z.ZodTypeAny>;
 

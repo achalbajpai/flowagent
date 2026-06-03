@@ -34,8 +34,6 @@ export function validateGraph(graph: WorkflowGraph): ValidationResult {
   const entryNodes = nodes.filter((n) => (incoming.get(n.id) ?? 0) === 0);
   if (entryNodes.length === 0) {
     errors.push("No entry node - every node has an incoming edge (cycle).");
-  } else if (entryNodes.length > 1 && nodes.length > 1) {
-    errors.push("Multiple entry nodes - connect them into one start.");
   }
 
   for (const node of nodes) {

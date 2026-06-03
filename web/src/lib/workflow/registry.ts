@@ -6,6 +6,10 @@ import {
   Mail,
   GitBranch,
   UserCheck,
+  Workflow,
+  Repeat,
+  Merge,
+  Clock,
   type LucideIcon,
 } from "lucide-react";
 import { nodeConfigSchemas, type NodeType } from "./types";
@@ -123,6 +127,55 @@ export const NODE_SPECS: Record<NodeType, NodeSpec> = {
       { key: "timeoutHours", label: "Timeout (hours)", kind: "number" },
     ],
     outputs: ["true", "false"],
+  },
+  subworkflow: {
+    type: "subworkflow",
+    label: "Sub-workflow",
+    icon: Workflow,
+    description: "Run another workflow",
+    fields: [
+      { key: "workflowSlug", label: "Workflow slug", kind: "text" },
+      { key: "inputTemplate", label: "Input", kind: "textarea" },
+      { key: "outputVar", label: "Output variable", kind: "text" },
+    ],
+    outputs: ["out"],
+  },
+  loop: {
+    type: "loop",
+    label: "Loop",
+    icon: Repeat,
+    description: "Map a workflow over a list",
+    fields: [
+      { key: "itemsVar", label: "Items variable", kind: "text" },
+      { key: "workflowSlug", label: "Workflow slug", kind: "text" },
+      { key: "outputVar", label: "Output variable", kind: "text" },
+    ],
+    outputs: ["out"],
+  },
+  merge: {
+    type: "merge",
+    label: "Merge",
+    icon: Merge,
+    description: "Combine several inputs",
+    fields: [
+      { key: "sources", label: "Source variables (comma)", kind: "text" },
+      {
+        key: "strategy",
+        label: "Strategy",
+        kind: "select",
+        options: ["object", "concat", "first"],
+      },
+      { key: "outputVar", label: "Output variable", kind: "text" },
+    ],
+    outputs: ["out"],
+  },
+  delay: {
+    type: "delay",
+    label: "Delay",
+    icon: Clock,
+    description: "Wait a number of seconds",
+    fields: [{ key: "seconds", label: "Seconds", kind: "number" }],
+    outputs: ["out"],
   },
 };
 
