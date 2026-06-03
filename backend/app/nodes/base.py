@@ -1,14 +1,27 @@
-"""Shared helpers for node handlers."""
+"""Shared helpers for node handlers, including runtime credential injection."""
 
 from __future__ import annotations
 
+import contextvars
 from typing import Any
 
 from app.graph.state import GraphState, render_template, resolve_value
 
+_credentials: contextvars.ContextVar[dict[str, str]] = contextvars.ContextVar(
+    "credentials", default={}
+)
+
+
+def set_credentials(values: dict[str, str]) -> None:
+    _credentials.set(values)
+
 
 def _namespace(state: GraphState) -> dict[str, Any]:
-    return {"input": state.get("input", ""), **state.get("vars", {})}
+    namespace: dict[str, Any] = {"input": state.get("input", ""), **state.get("vars", {})}
+    creds = _credentials.get()
+    if creds:
+        namespace["credentials"] = creds
+    return namespace
 
 
 def resolve(template: str, state: GraphState) -> str:

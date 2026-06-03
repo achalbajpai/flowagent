@@ -11,6 +11,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.db.client import get_engine
 from app.db.tables import (
+    credentials,
     failed_runs,
     node_output_cache,
     run_events,
@@ -209,6 +210,23 @@ async def get_cached_output(cache_key: str) -> Any | None:
     if row["expires_at"] < _now():
         return None
     return row["output"]
+
+
+async def get_credentials_map(user_id: str) -> dict[str, str]:
+    from app.security.crypto import decrypt
+
+    stmt = select(credentials.c.slug, credentials.c.ciphertext).where(
+        credentials.c.user_id == user_id
+    )
+    async with get_engine().connect() as conn:
+        rows = (await conn.execute(stmt)).mappings().all()
+    result: dict[str, str] = {}
+    for row in rows:
+        try:
+            result[row["slug"]] = decrypt(row["ciphertext"])
+        except Exception:
+            continue
+    return result
 
 
 async def set_cached_output(cache_key: str, output: Any, ttl_seconds: int) -> None:

@@ -16,12 +16,23 @@ from app.ws.manager import manager
 log = get_logger("flowagent.executor")
 
 
+async def _load_credentials(run_id: str) -> None:
+    from app.nodes.base import set_credentials
+
+    run = await repo.get_run(run_id)
+    if run:
+        creds = await repo.get_credentials_map(run["user_id"])
+        set_credentials(creds)
+
+
 async def start_run(run_id: str, workflow_graph: dict[str, Any], input_text: str) -> None:
+    await _load_credentials(run_id)
     initial: GraphState = {"input": input_text, "vars": {}, "run_id": run_id}
     await _drive(run_id, workflow_graph, initial)
 
 
 async def resume_run(run_id: str, workflow_graph: dict[str, Any], decision: str) -> None:
+    await _load_credentials(run_id)
     await _drive(run_id, workflow_graph, Command(resume=decision))
 
 
