@@ -97,6 +97,48 @@ export async function saveWorkflow(input: {
   return { ok: validation.ok, errors: validation.errors };
 }
 
+export async function exportWorkflow(id: string) {
+  const user = await requireUser();
+  const [row] = await db
+    .select()
+    .from(schema.workflows)
+    .where(and(eq(schema.workflows.id, id), eq(schema.workflows.userId, user.id)))
+    .limit(1);
+  if (!row) throw new Error("Workflow not found");
+
+  return {
+    name: row.name,
+    description: row.description,
+    graph: row.graph as WorkflowGraph,
+    schemaVersion: row.schemaVersion ?? CURRENT_SCHEMA_VERSION,
+  };
+}
+
+export async function importWorkflow(data: {
+  name: string;
+  description?: string;
+  graph: unknown;
+  schemaVersion?: number;
+}) {
+  const user = await requireUser();
+
+  const parsed = workflowGraphSchema.parse(data.graph);
+  const { graph } = migrateGraph(parsed, data.schemaVersion ?? 1);
+
+  const [inserted] = await db
+    .insert(schema.workflows)
+    .values({
+      userId: user.id,
+      name: data.name,
+      slug: slugify(data.name),
+      description: data.description ?? "",
+      graph,
+      schemaVersion: CURRENT_SCHEMA_VERSION,
+    })
+    .returning({ id: schema.workflows.id });
+  return inserted.id;
+}
+
 export async function deleteWorkflow(id: string) {
   const user = await requireUser();
   await db

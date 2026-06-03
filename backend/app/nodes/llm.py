@@ -6,6 +6,7 @@ from typing import Any
 
 import litellm
 
+from app.db import repo
 from app.graph.state import GraphState
 from app.logging_config import get_logger
 from app.nodes.base import resolve, write_output
@@ -46,5 +47,41 @@ async def handle(state: GraphState, config: dict[str, Any]) -> dict[str, Any]:
         return write_output(config, f"[LLM unavailable: {exc}]")
 
     text = response.choices[0].message.content or ""
-    log.info("llm.done", chars=len(text), model=getattr(response, "model", model))
+
+    usage = getattr(response, "usage", None)
+    prompt_tokens = getattr(usage, "prompt_tokens", 0) or 0
+    completion_tokens = getattr(usage, "completion_tokens", 0) or 0
+    total_tokens = getattr(usage, "total_tokens", prompt_tokens + completion_tokens) or 0
+
+    try:
+        cost = litellm.completion_cost(completion_response=response)
+    except Exception:
+        cost = 0.0
+
+    run_id = state.get("run_id")
+    node_id = config.get("nodeId", "")
+    if run_id:
+        await repo.append_event(
+            run_id,
+            node_id,
+            "log",
+            payload={
+                "kind": "usage",
+                "model": getattr(response, "model", model),
+                "prompt_tokens": prompt_tokens,
+                "completion_tokens": completion_tokens,
+                "total_tokens": total_tokens,
+                "cost_usd": cost,
+            },
+            cost_usd=cost,
+            tokens=total_tokens,
+        )
+
+    log.info(
+        "llm.done",
+        chars=len(text),
+        model=getattr(response, "model", model),
+        tokens=total_tokens,
+        cost_usd=cost,
+    )
     return write_output(config, text)

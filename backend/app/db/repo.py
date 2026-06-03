@@ -100,6 +100,8 @@ async def append_event(
     *,
     payload: Any | None = None,
     duration_ms: int | None = None,
+    cost_usd: float | None = None,
+    tokens: int | None = None,
 ) -> None:
     stmt = insert(run_events).values(
         id=uuid.uuid4(),
@@ -108,6 +110,8 @@ async def append_event(
         type=event_type,
         payload=payload,
         duration_ms=duration_ms,
+        cost_usd=cost_usd,
+        tokens=tokens,
         created_at=_now(),
     )
     async with get_engine().begin() as conn:
