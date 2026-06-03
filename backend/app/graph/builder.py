@@ -9,6 +9,7 @@ from langgraph.graph import END, START, StateGraph
 
 from app.db import repo
 from app.graph.registry import BRANCHING_TYPES, NODE_HANDLERS
+from app.graph.retry import run_with_retry
 from app.graph.state import GraphState
 from app.logging_config import get_logger
 from app.ws.manager import manager
@@ -18,6 +19,13 @@ log = get_logger("flowagent.builder")
 
 class GraphValidationError(Exception):
     pass
+
+
+class NodeExecutionError(Exception):
+    def __init__(self, node_id: str, message: str) -> None:
+        super().__init__(message)
+        self.node_id = node_id
+        self.message = message
 
 
 def _entry_node(nodes: list[dict], edges: list[dict]) -> str:
@@ -40,11 +48,11 @@ def _wrap_handler(node: dict[str, Any], run_id: str):
         await _emit(run_id, node_id, "node_start", {"type": node_type})
         started = time.monotonic()
         try:
-            update = await handler(state, config)
+            update = await run_with_retry(handler, state, config, node_id)
         except Exception as exc:
             await _emit(run_id, node_id, "node_error", {"error": str(exc)})
             log.error("node.error", node_id=node_id, error=str(exc))
-            raise
+            raise NodeExecutionError(node_id, str(exc)) from exc
         duration = int((time.monotonic() - started) * 1000)
         await _emit(
             run_id, node_id, "node_finish", _summarize(update), duration_ms=duration

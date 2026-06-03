@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException
+from fastapi import APIRouter, HTTPException
 from fastapi.responses import HTMLResponse
 
 from app.db import repo
-from app.graph import executor
 from app.hitl.sign import verify_token
 from app.logging_config import get_logger
+from app.queue import broker
 
 log = get_logger("flowagent.routes.approve")
 router = APIRouter()
@@ -22,7 +22,7 @@ def _page(title: str, body: str) -> HTMLResponse:
 
 
 @router.get("/approve/{token}")
-async def approve(token: str, background_tasks: BackgroundTasks):
+async def approve(token: str):
     verified = verify_token(token)
     if not verified:
         raise HTTPException(403, "Invalid or expired link")
@@ -38,9 +38,7 @@ async def approve(token: str, background_tasks: BackgroundTasks):
 
     await repo.append_event(run_id, "", decision)
     await repo.set_run_status(run_id, "running")
-    background_tasks.add_task(
-        executor.resume_run, run_id, run_graph["graph"], decision
-    )
+    await broker.enqueue_resume(run_id, run_graph["graph"], decision)
     log.info("approve.resumed", run_id=run_id, decision=decision)
 
     verb = "approved" if decision == "approved" else "denied"

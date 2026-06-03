@@ -8,6 +8,7 @@ from urllib.parse import urlparse, urlunparse
 
 import httpx
 
+from app.graph import circuit
 from app.graph.state import GraphState
 from app.logging_config import get_logger
 from app.nodes.base import resolve, write_output
@@ -43,6 +44,10 @@ async def handle(state: GraphState, config: dict[str, Any]) -> dict[str, Any]:
     pinned_url, host = _pin_url(url, safe_ip)
     headers["Host"] = host
 
+    if circuit.is_open(host):
+        log.warning("http.circuit_open", host=host)
+        return write_output(config, f"[error] circuit open for {host}")
+
     try:
         async with httpx.AsyncClient(timeout=20, verify=True) as client:
             response = await client.request(
@@ -53,8 +58,10 @@ async def handle(state: GraphState, config: dict[str, Any]) -> dict[str, Any]:
                 extensions={"sni_hostname": host},
             )
     except httpx.HTTPError as exc:
+        circuit.record_failure(host)
         log.warning("http.failed", error=str(exc))
         return write_output(config, f"[request failed: {exc}]")
 
+    circuit.record_success(host)
     log.info("http.done", status=response.status_code)
     return write_output(config, response.text[:4000])

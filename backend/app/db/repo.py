@@ -7,9 +7,16 @@ from datetime import datetime, timezone
 from typing import Any
 
 from sqlalchemy import insert, select, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.db.client import get_engine
-from app.db.tables import run_events, runs, workflows
+from app.db.tables import (
+    failed_runs,
+    node_output_cache,
+    run_events,
+    runs,
+    workflows,
+)
 from app.graph.migrate import migrate_graph
 
 
@@ -31,7 +38,13 @@ async def load_workflow(workflow_id: str) -> dict[str, Any] | None:
     return record
 
 
-async def create_run(workflow_id: str, user_id: str, input_value: Any) -> str:
+async def create_run(
+    workflow_id: str,
+    user_id: str,
+    input_value: Any,
+    *,
+    idempotency_key: str | None = None,
+) -> str:
     run_id = uuid.uuid4()
     stmt = insert(runs).values(
         id=run_id,
@@ -39,11 +52,24 @@ async def create_run(workflow_id: str, user_id: str, input_value: Any) -> str:
         user_id=user_id,
         status="running",
         input=input_value,
+        idempotency_key=idempotency_key,
         started_at=_now(),
     )
     async with get_engine().begin() as conn:
         await conn.execute(stmt)
     return str(run_id)
+
+
+async def find_run_by_idempotency(
+    workflow_id: str, idempotency_key: str
+) -> dict[str, Any] | None:
+    stmt = select(runs).where(
+        runs.c.workflow_id == uuid.UUID(workflow_id),
+        runs.c.idempotency_key == idempotency_key,
+    )
+    async with get_engine().connect() as conn:
+        row = (await conn.execute(stmt)).mappings().first()
+    return dict(row) if row else None
 
 
 async def set_run_status(
@@ -107,13 +133,18 @@ async def get_run(run_id: str) -> dict[str, Any] | None:
 
 async def get_run_graph(run_id: str) -> dict[str, Any] | None:
     stmt = (
-        select(runs.c.status, workflows.c.graph)
+        select(runs.c.status, workflows.c.graph, workflows.c.schema_version)
         .join(workflows, runs.c.workflow_id == workflows.c.id)
         .where(runs.c.id == uuid.UUID(run_id))
     )
     async with get_engine().connect() as conn:
         row = (await conn.execute(stmt)).mappings().first()
-    return dict(row) if row else None
+    if not row:
+        return None
+    record = dict(row)
+    graph, _ = migrate_graph(record["graph"], record.get("schema_version", 1))
+    record["graph"] = graph
+    return record
 
 
 async def has_event(run_id: str, event_type: str) -> bool:
@@ -123,3 +154,79 @@ async def has_event(run_id: str, event_type: str) -> bool:
     )
     async with get_engine().connect() as conn:
         return (await conn.execute(stmt)).first() is not None
+
+
+async def record_failed_run(
+    run_id: str, workflow_id: str, node_id: str, error: str, retry_count: int, state: Any
+) -> None:
+    stmt = insert(failed_runs).values(
+        id=uuid.uuid4(),
+        run_id=uuid.UUID(run_id),
+        workflow_id=uuid.UUID(workflow_id),
+        node_id=node_id,
+        error=error,
+        retry_count=retry_count,
+        state=state,
+        resolved=False,
+        created_at=_now(),
+    )
+    async with get_engine().begin() as conn:
+        await conn.execute(stmt)
+
+
+async def list_failed_runs(workflow_id: str) -> list[dict[str, Any]]:
+    stmt = (
+        select(failed_runs)
+        .where(
+            failed_runs.c.workflow_id == uuid.UUID(workflow_id),
+            failed_runs.c.resolved.is_(False),
+        )
+        .order_by(failed_runs.c.created_at.desc())
+    )
+    async with get_engine().connect() as conn:
+        rows = (await conn.execute(stmt)).mappings().all()
+    return [dict(r) for r in rows]
+
+
+async def resolve_failed_run(failed_run_id: str) -> None:
+    stmt = (
+        update(failed_runs)
+        .where(failed_runs.c.id == uuid.UUID(failed_run_id))
+        .values(resolved=True)
+    )
+    async with get_engine().begin() as conn:
+        await conn.execute(stmt)
+
+
+async def get_cached_output(cache_key: str) -> Any | None:
+    stmt = select(node_output_cache.c.output, node_output_cache.c.expires_at).where(
+        node_output_cache.c.cache_key == cache_key
+    )
+    async with get_engine().connect() as conn:
+        row = (await conn.execute(stmt)).mappings().first()
+    if not row:
+        return None
+    if row["expires_at"] < _now():
+        return None
+    return row["output"]
+
+
+async def set_cached_output(cache_key: str, output: Any, ttl_seconds: int) -> None:
+    from datetime import timedelta
+
+    stmt = (
+        pg_insert(node_output_cache)
+        .values(
+            id=uuid.uuid4(),
+            cache_key=cache_key,
+            output=output,
+            expires_at=_now() + timedelta(seconds=ttl_seconds),
+            created_at=_now(),
+        )
+        .on_conflict_do_update(
+            index_elements=[node_output_cache.c.cache_key],
+            set_={"output": output, "expires_at": _now() + timedelta(seconds=ttl_seconds)},
+        )
+    )
+    async with get_engine().begin() as conn:
+        await conn.execute(stmt)

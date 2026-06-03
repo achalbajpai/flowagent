@@ -47,9 +47,20 @@ async def _drive(run_id: str, workflow_graph: dict[str, Any], payload: Any) -> N
             await _status(run_id, "done", {"output": output})
             log.info("run.done", run_id=run_id)
     except Exception as exc:
+        node_id = getattr(exc, "node_id", "")
         await repo.set_run_status(run_id, "error", error=str(exc))
         await _status(run_id, "error", {"error": str(exc)})
+        await _record_dlq(run_id, node_id, str(exc))
         log.error("run.error", run_id=run_id, error=str(exc))
+
+
+async def _record_dlq(run_id: str, node_id: str, error: str) -> None:
+    run = await repo.get_run(run_id)
+    if not run:
+        return
+    await repo.record_failed_run(
+        run_id, str(run["workflow_id"]), node_id, error, retry_count=0, state=run.get("input")
+    )
 
 
 async def _on_interrupt(run_id: str, interrupts: Any) -> None:

@@ -14,6 +14,7 @@ from app.settings import get_settings
 log = get_logger("flowagent.node.llm")
 
 MODEL = "anthropic/claude-sonnet-4-6"
+FALLBACK_MODEL = "anthropic/claude-haiku-4-5"
 
 
 async def handle(state: GraphState, config: dict[str, Any]) -> dict[str, Any]:
@@ -24,21 +25,26 @@ async def handle(state: GraphState, config: dict[str, Any]) -> dict[str, Any]:
         log.warning("llm.no_api_key")
         return write_output(config, f"[mock LLM response to: {prompt[:80]}]")
 
+    model = config.get("model", MODEL)
+    fallback = config.get("fallbackModel", FALLBACK_MODEL)
+    messages = [
+        {"role": "system", "content": config.get("systemPrompt", "")},
+        {"role": "user", "content": prompt},
+    ]
+
     try:
         response = await litellm.acompletion(
-            model=MODEL,
+            model=model,
             api_key=settings.anthropic_api_key,
-            messages=[
-                {"role": "system", "content": config.get("systemPrompt", "")},
-                {"role": "user", "content": prompt},
-            ],
+            messages=messages,
             temperature=config.get("temperature", 0.7),
             max_tokens=config.get("maxTokens", 1024),
+            fallbacks=[fallback] if fallback and fallback != model else None,
         )
     except Exception as exc:
         log.warning("llm.failed", error=str(exc))
         return write_output(config, f"[LLM unavailable: {exc}]")
 
     text = response.choices[0].message.content or ""
-    log.info("llm.done", chars=len(text))
+    log.info("llm.done", chars=len(text), model=getattr(response, "model", model))
     return write_output(config, text)

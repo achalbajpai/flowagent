@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from fastapi import (
     APIRouter,
-    BackgroundTasks,
     HTTPException,
     WebSocket,
     WebSocketDisconnect,
@@ -12,8 +11,8 @@ from fastapi import (
 from pydantic import BaseModel
 
 from app.db import repo
-from app.graph import executor
 from app.logging_config import get_logger
+from app.queue import broker
 from app.ws.manager import manager
 
 log = get_logger("flowagent.routes.run")
@@ -23,22 +22,29 @@ router = APIRouter()
 class RunRequest(BaseModel):
     input: str = ""
     user_id: str | None = None
+    idempotency_key: str | None = None
 
 
 @router.post("/run/{workflow_id}")
-async def start_run(
-    workflow_id: str, body: RunRequest, background_tasks: BackgroundTasks
-):
+async def start_run(workflow_id: str, body: RunRequest):
     workflow = await repo.load_workflow(workflow_id)
     if not workflow:
         raise HTTPException(404, "Workflow not found")
     if body.user_id and workflow["user_id"] != body.user_id:
         raise HTTPException(403, "Not your workflow")
 
-    run_id = await repo.create_run(workflow_id, workflow["user_id"], {"input": body.input})
-    background_tasks.add_task(
-        executor.start_run, run_id, workflow["graph"], body.input
+    if body.idempotency_key:
+        existing = await repo.find_run_by_idempotency(workflow_id, body.idempotency_key)
+        if existing:
+            return {"run_id": str(existing["id"]), "status": existing["status"]}
+
+    run_id = await repo.create_run(
+        workflow_id,
+        workflow["user_id"],
+        {"input": body.input},
+        idempotency_key=body.idempotency_key,
     )
+    await broker.enqueue_start(run_id, workflow["graph"], body.input)
     log.info("run.started", run_id=run_id, workflow_id=workflow_id)
     return {"run_id": run_id, "status": "running"}
 
@@ -54,6 +60,32 @@ async def get_run(run_id: str):
         "output": run["output"],
         "error": run["error"],
     }
+
+
+@router.get("/workflows/{workflow_id}/failed-runs")
+async def list_failed(workflow_id: str):
+    rows = await repo.list_failed_runs(workflow_id)
+    return [
+        {
+            "id": str(r["id"]),
+            "run_id": str(r["run_id"]),
+            "node_id": r["node_id"],
+            "error": r["error"],
+            "created_at": r["created_at"].isoformat(),
+        }
+        for r in rows
+    ]
+
+
+@router.post("/failed-runs/{failed_run_id}/retry")
+async def retry_failed(failed_run_id: str, workflow_id: str):
+    workflow = await repo.load_workflow(workflow_id)
+    if not workflow:
+        raise HTTPException(404, "Workflow not found")
+    run_id = await repo.create_run(workflow_id, workflow["user_id"], {})
+    await broker.enqueue_start(run_id, workflow["graph"], "")
+    await repo.resolve_failed_run(failed_run_id)
+    return {"run_id": run_id, "status": "running"}
 
 
 @router.websocket("/ws/runs/{run_id}")
