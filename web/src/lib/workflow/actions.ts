@@ -154,6 +154,55 @@ export async function importWorkflow(data: {
   return inserted.id;
 }
 
+export async function createFromTemplate(slug: string) {
+  const { TEMPLATES } = await import("./templates");
+  const template = TEMPLATES.find((t) => t.slug === slug);
+  if (!template) throw new Error("Template not found");
+  const user = await requireUser();
+  const workspaceId = await personalWorkspace(user.id);
+  const [row] = await db
+    .insert(schema.workflows)
+    .values({
+      userId: user.id,
+      workspaceId,
+      name: template.name,
+      slug: slugify(template.name + "-" + Date.now()),
+      description: template.description,
+      graph: template.graph,
+      schemaVersion: CURRENT_SCHEMA_VERSION,
+    })
+    .returning({ id: schema.workflows.id });
+  return row.id;
+}
+
+export async function generateWorkflow(description: string) {
+  const user = await requireUser();
+  const apiUrl = process.env.API_INTERNAL_URL ?? "http://localhost:8000";
+  const res = await fetch(`${apiUrl}/generate`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ description }),
+  });
+  const { graph } = await res.json();
+  const parsed = workflowGraphSchema.safeParse(graph);
+  if (!parsed.success) throw new Error("Could not generate a valid workflow");
+
+  const workspaceId = await personalWorkspace(user.id);
+  const [row] = await db
+    .insert(schema.workflows)
+    .values({
+      userId: user.id,
+      workspaceId,
+      name: description.slice(0, 48),
+      slug: slugify(description.slice(0, 32) + "-" + Date.now()),
+      description,
+      graph: parsed.data,
+      schemaVersion: CURRENT_SCHEMA_VERSION,
+    })
+    .returning({ id: schema.workflows.id });
+  return row.id;
+}
+
 export async function deleteWorkflow(id: string) {
   const user = await requireUser();
   await db

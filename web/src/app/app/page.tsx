@@ -9,6 +9,7 @@ import { HatchDivider } from "@/components/brand/hatch-divider";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
 import { SignOutButton } from "@/components/auth/sign-out-button";
 import { CreateWorkflowButton } from "@/components/canvas/create-workflow-button";
+import { GenerateBar } from "@/components/canvas/generate-bar";
 
 export default async function AppPage() {
   const user = await requireUser();
@@ -27,7 +28,9 @@ export default async function AppPage() {
 
       <HatchDivider className="my-10" />
 
-      <div className="mb-6 flex items-center justify-between">
+      <GenerateBar />
+
+      <div className="mb-6 mt-10 flex items-center justify-between">
         <h1 className="text-2xl font-medium">Your workflows</h1>
         <CreateWorkflowButton />
       </div>
