@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { Play } from "lucide-react";
+import { PlayIcon as Play } from "@phosphor-icons/react";
 
 export function AppWindow({ children }: { children: React.ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -49,7 +49,7 @@ export function AppWindow({ children }: { children: React.ReactNode }) {
         </div>
         <div className="ml-auto flex items-center gap-2">
           <span className="flex items-center gap-1.5 rounded-md bg-accent px-2.5 py-1 text-xs font-medium text-accent-fg">
-            <Play size={11} className="fill-current" />
+            <Play size={11} weight="fill" />
             Run
           </span>
         </div>

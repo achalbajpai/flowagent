@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useImperativeHandle, useRef, forwardRef } from "react";
 import {
   ReactFlow,
   ReactFlowProvider,
@@ -10,6 +10,7 @@ import {
   addEdge,
   useNodesState,
   useEdgesState,
+  useReactFlow,
   type Node,
   type Edge,
   type Connection,
@@ -17,52 +18,23 @@ import {
 import "@xyflow/react/dist/style.css";
 import { nodeTypes } from "@/components/canvas/node-types";
 import type { NodeStatus } from "@/components/canvas/base-node";
+import { SCENARIOS, type ScenarioId } from "@/components/marketing/scenarios";
 
-const INITIAL_NODES: Node[] = [
-  {
-    id: "search",
-    type: "search",
-    position: { x: 0, y: 40 },
-    data: { config: { queryTemplate: "{{input}}" }, status: "idle" },
-  },
-  {
-    id: "llm",
-    type: "llm",
-    position: { x: 300, y: 0 },
-    data: { config: { promptTemplate: "Summarize {{search}}" }, status: "idle" },
-  },
-  {
-    id: "approve",
-    type: "approve",
-    position: { x: 300, y: 180 },
-    data: { config: { message: "Send this?" }, status: "idle" },
-  },
-  {
-    id: "email",
-    type: "email",
-    position: { x: 600, y: 140 },
-    data: { config: { to: "you@team.com" }, status: "idle" },
-  },
-];
+export type HeroCanvasHandle = {
+  play: (id: ScenarioId) => void;
+};
 
-const INITIAL_EDGES: Edge[] = [
-  { id: "e1", source: "search", target: "llm", animated: true },
-  { id: "e2", source: "llm", target: "approve", animated: true },
-  {
-    id: "e3",
-    source: "approve",
-    sourceHandle: "true",
-    target: "email",
-    animated: true,
-  },
-];
+const DEFAULT_SCENARIO: ScenarioId = "research";
 
-const SEQUENCE = ["search", "llm", "approve", "email"];
-
-function HeroCanvasInner() {
-  const [nodes, setNodes, onNodesChange] = useNodesState(INITIAL_NODES);
-  const [edges, setEdges, onEdgesChange] = useEdgesState(INITIAL_EDGES);
+const HeroCanvasInner = forwardRef<HeroCanvasHandle>(function HeroCanvasInner(
+  _props,
+  ref,
+) {
+  const [nodes, setNodes, onNodesChange] = useNodesState<Node>([]);
+  const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
+  const { fitView } = useReactFlow();
   const interacted = useRef(false);
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
 
   const onConnect = useCallback(
     (c: Connection) => setEdges((eds) => addEdge({ ...c, animated: true }, eds)),
@@ -79,26 +51,74 @@ function HeroCanvasInner() {
     [setNodes],
   );
 
+  const clearTimers = useCallback(() => {
+    timers.current.forEach(clearTimeout);
+    timers.current = [];
+  }, []);
+
+  const refit = useCallback(() => {
+    timers.current.push(
+      setTimeout(() => fitView({ padding: 0.3, duration: 400 }), 60),
+    );
+  }, [fitView]);
+
+  const play = useCallback(
+    (id: ScenarioId) => {
+      const scene = SCENARIOS[id];
+      if (!scene) return;
+      clearTimers();
+      setNodes([]);
+      setEdges([]);
+
+      let t = 200;
+      scene.nodes.forEach((n) => {
+        timers.current.push(
+          setTimeout(() => {
+            setNodes((nds) => [...nds, { ...n, data: { ...n.data, status: "idle" } }]);
+            refit();
+          }, t),
+        );
+        t += 220;
+      });
+
+      scene.edges.forEach((e) => {
+        timers.current.push(
+          setTimeout(() => setEdges((eds) => [...eds, { ...e, animated: true }]), t),
+        );
+        t += 160;
+      });
+
+      t += 250;
+      scene.sequence.forEach((nodeId) => {
+        timers.current.push(setTimeout(() => setStatus(nodeId, "running"), t));
+        t += 550;
+        timers.current.push(setTimeout(() => setStatus(nodeId, "done"), t));
+        t += 250;
+      });
+    },
+    [clearTimers, refit, setEdges, setNodes, setStatus],
+  );
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      play: (id) => {
+        interacted.current = true;
+        play(id);
+      },
+    }),
+    [play],
+  );
+
   const stopAutoplay = useCallback(() => {
     interacted.current = true;
   }, []);
 
   useEffect(() => {
-    let timers: ReturnType<typeof setTimeout>[] = [];
-
-    function play() {
-      if (interacted.current) return;
-      SEQUENCE.forEach((id) => setStatus(id, "idle"));
-      SEQUENCE.forEach((id, i) => {
-        timers.push(setTimeout(() => setStatus(id, "running"), i * 900 + 200));
-        timers.push(setTimeout(() => setStatus(id, "done"), i * 900 + 850));
-      });
-      timers.push(setTimeout(play, SEQUENCE.length * 900 + 1800));
-    }
-
-    play();
-    return () => timers.forEach(clearTimeout);
-  }, [setStatus]);
+    play(DEFAULT_SCENARIO);
+    return clearTimers;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   return (
     <ReactFlow
@@ -108,7 +128,6 @@ function HeroCanvasInner() {
       onEdgesChange={onEdgesChange}
       onConnect={onConnect}
       onNodeDragStart={stopAutoplay}
-      onSelectionChange={() => {}}
       onPointerDown={stopAutoplay}
       nodeTypes={nodeTypes}
       fitView
@@ -122,23 +141,16 @@ function HeroCanvasInner() {
       proOptions={{ hideAttribution: true }}
       deleteKeyCode={["Backspace", "Delete"]}
     >
-      <Background
-        variant={BackgroundVariant.Cross}
-        gap={28}
-        color="var(--color-grid)"
-      />
-      <Controls
-        showInteractive={false}
-        className="border-border! bg-surface!"
-      />
+      <Background variant={BackgroundVariant.Cross} gap={28} color="var(--color-grid)" />
+      <Controls showInteractive={false} className="border-border! bg-surface!" />
     </ReactFlow>
   );
-}
+});
 
-export function HeroCanvas() {
+export const HeroCanvas = forwardRef<HeroCanvasHandle>(function HeroCanvas(_p, ref) {
   return (
     <ReactFlowProvider>
-      <HeroCanvasInner />
+      <HeroCanvasInner ref={ref} />
     </ReactFlowProvider>
   );
-}
+});

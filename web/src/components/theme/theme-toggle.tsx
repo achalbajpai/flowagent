@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useTheme } from "next-themes";
-import { Moon, Sun } from "lucide-react";
+import { MoonIcon as Moon, SunIcon as Sun } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
 
 export function ThemeToggle({ className }: { className?: string }) {
@@ -11,7 +11,7 @@ export function ThemeToggle({ className }: { className?: string }) {
 
   useEffect(() => setMounted(true), []);
 
-  const isDark = resolvedTheme === "dark";
+  const isDark = mounted && resolvedTheme === "dark";
 
   return (
     <button
@@ -19,11 +19,26 @@ export function ThemeToggle({ className }: { className?: string }) {
       aria-label="Toggle theme"
       onClick={() => setTheme(isDark ? "light" : "dark")}
       className={cn(
-        "inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-surface text-fg-muted transition-colors hover:text-fg hover:border-border-strong",
+        "relative inline-flex h-8 w-8 items-center justify-center overflow-hidden rounded-md border border-border bg-surface text-fg-muted transition-colors hover:border-border-strong hover:text-fg",
         className,
       )}
     >
-      {mounted && isDark ? <Sun size={15} /> : <Moon size={15} />}
+      <Sun
+        size={16}
+        weight="duotone"
+        className={cn(
+          "absolute transition-all duration-300 ease-out",
+          isDark ? "rotate-0 scale-100 opacity-100" : "-rotate-90 scale-50 opacity-0",
+        )}
+      />
+      <Moon
+        size={16}
+        weight="duotone"
+        className={cn(
+          "absolute transition-all duration-300 ease-out",
+          isDark ? "rotate-90 scale-50 opacity-0" : "rotate-0 scale-100 opacity-100",
+        )}
+      />
     </button>
   );
 }

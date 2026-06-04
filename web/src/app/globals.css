@@ -64,7 +64,8 @@
   --color-err: var(--err);
 
   --font-sans: var(--font-sans-stack);
-  --font-mono: var(--font-mono-stack);
+  --font-mono: var(--font-sans-stack);
+  --font-serif: var(--font-serif-stack);
 
   --radius-sm: calc(var(--radius) - 2px);
   --radius-md: var(--radius);
@@ -95,6 +96,45 @@
   letter-spacing: 0.16em;
   font-size: 0.6875rem;
   color: var(--color-fg-muted);
+}
+
+@utility serif-display {
+  font-family: var(--font-serif);
+  font-weight: 400;
+  letter-spacing: -0.01em;
+  line-height: 1.02;
+}
+
+@utility dashed-spine {
+  background-image: linear-gradient(
+    var(--color-border-strong) 50%,
+    transparent 50%
+  );
+  background-size: 1px 14px;
+  background-repeat: repeat-y;
+  background-position: center;
+}
+
+@utility dashed-rail {
+  background-image: linear-gradient(
+    90deg,
+    var(--color-border-strong) 50%,
+    transparent 50%
+  );
+  background-size: 14px 1px;
+  background-repeat: repeat-x;
+}
+
+@utility accent-flourish {
+  position: relative;
+}
+@utility accent-flourish-mark {
+  position: absolute;
+  left: 0;
+  bottom: -0.18em;
+  width: 100%;
+  height: 0.22em;
+  color: var(--color-accent);
 }
 
 @utility hatch {
@@ -155,6 +195,69 @@
   to {
     transform: translateX(-50%);
   }
+}
+
+@keyframes spine-draw {
+  from {
+    background-position-y: -14px;
+    opacity: 0;
+  }
+  to {
+    background-position-y: 0;
+    opacity: 1;
+  }
+}
+
+@keyframes shine-sweep {
+  from {
+    transform: translateX(-120%) skewX(-20deg);
+  }
+  to {
+    transform: translateX(260%) skewX(-20deg);
+  }
+}
+
+@utility shine {
+  position: relative;
+  overflow: hidden;
+}
+@utility shine-streak {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 35%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in oklch, white 45%, transparent),
+    transparent
+  );
+  transform: translateX(-120%) skewX(-20deg);
+  pointer-events: none;
+}
+
+@utility cta-glow {
+  position: relative;
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in oklch, var(--color-accent) 88%, white 12%),
+    var(--color-accent)
+  );
+  box-shadow:
+    0 1px 0 0 color-mix(in oklch, white 25%, transparent) inset,
+    0 10px 30px -10px color-mix(in oklch, var(--color-accent) 70%, transparent),
+    0 2px 8px -2px color-mix(in oklch, var(--color-accent) 50%, transparent);
+  transition:
+    box-shadow 0.25s ease,
+    transform 0.15s ease;
+}
+@utility cta-glow-hover {
+  box-shadow:
+    0 1px 0 0 color-mix(in oklch, white 30%, transparent) inset,
+    0 16px 44px -10px color-mix(in oklch, var(--color-accent) 85%, transparent),
+    0 3px 12px -2px color-mix(in oklch, var(--color-accent) 60%, transparent);
 }
 
 @utility ants-border {

@@ -35,11 +35,23 @@ export function AuthVisual() {
           </div>
         </div>
 
-        <p className="max-w-sm text-2xl font-bold leading-[1.1] tracking-tight">
-          Wire up an agent.
-          <br />
-          <span className="text-fg-muted">Then watch it think.</span>
-        </p>
+        <div>
+          <p className="serif-display max-w-sm text-3xl">
+            Wire up an agent.
+            <br />
+            <span className="text-fg-muted">Then watch it think.</span>
+          </p>
+          <ul className="mt-7 flex flex-wrap gap-x-6 gap-y-2 text-sm text-fg-muted">
+            {["Live execution", "Human in the loop", "Callable from Claude"].map(
+              (point) => (
+                <li key={point} className="flex items-center gap-2">
+                  <span className="h-1.5 w-1.5 rounded-full bg-accent" />
+                  {point}
+                </li>
+              ),
+            )}
+          </ul>
+        </div>
       </div>
     </div>
   );

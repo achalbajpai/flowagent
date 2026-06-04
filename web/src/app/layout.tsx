@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
-import { JetBrains_Mono } from "next/font/google";
+import { Instrument_Serif } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider } from "@/components/theme/theme-provider";
 
@@ -13,10 +13,11 @@ const satoshi = localFont({
   ],
 });
 
-const mono = JetBrains_Mono({
-  variable: "--font-mono-stack",
+const instrumentSerif = Instrument_Serif({
+  variable: "--font-serif-stack",
   subsets: ["latin"],
-  weight: ["400", "500"],
+  weight: ["400"],
+  style: ["normal", "italic"],
 });
 
 export const metadata: Metadata = {
@@ -31,7 +32,7 @@ export default function RootLayout({
     <html
       lang="en"
       suppressHydrationWarning
-      className={`${satoshi.variable} ${mono.variable} h-full antialiased`}
+      className={`${satoshi.variable} ${instrumentSerif.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
         <ThemeProvider>{children}</ThemeProvider>
