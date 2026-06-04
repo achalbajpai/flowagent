@@ -5,18 +5,21 @@ from __future__ import annotations
 import asyncio
 from datetime import datetime, timezone
 
+from datetime import timedelta
+
 from croniter import croniter
 from sqlalchemy import select, update
 
 from app.db import repo
 from app.db.client import get_engine
-from app.db.tables import triggers, workflows
+from app.db.tables import credentials, triggers, workflows
 from app.logging_config import get_logger
 from app.queue import broker
 
 log = get_logger("flowagent.scheduler")
 
 POLL_SECONDS = 30
+ROTATION_DAYS = 90
 
 
 async def _due_cron_triggers(now: datetime) -> list[dict]:
@@ -66,13 +69,31 @@ async def _fire(trigger_row: dict, now: datetime) -> None:
     log.info("scheduler.fired", trigger=str(trigger_row["id"]))
 
 
+async def _stale_credentials(now: datetime) -> list[dict]:
+    cutoff = now.replace(tzinfo=None) - timedelta(days=ROTATION_DAYS)
+    stmt = select(credentials.c.id, credentials.c.name, credentials.c.user_id).where(
+        credentials.c.updated_at < cutoff
+    )
+    async with get_engine().connect() as conn:
+        rows = (await conn.execute(stmt)).mappings().all()
+    return [dict(r) for r in rows]
+
+
+_last_rotation_check: datetime | None = None
+
+
 async def scheduler_loop() -> None:
+    global _last_rotation_check
     log.info("scheduler.started", interval=POLL_SECONDS)
     while True:
         try:
             now = datetime.now(timezone.utc)
             for trigger_row in await _due_cron_triggers(now):
                 await _fire(trigger_row, now)
+            if _last_rotation_check is None or (now - _last_rotation_check) > timedelta(hours=24):
+                for cred in await _stale_credentials(now):
+                    log.warning("credential.rotation_due", name=cred["name"], user=cred["user_id"])
+                _last_rotation_check = now
         except Exception as exc:
             log.warning("scheduler.error", error=str(exc))
         await asyncio.sleep(POLL_SECONDS)
