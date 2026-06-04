@@ -150,6 +150,17 @@ triggers = Table(
     Column("created_at", DateTime(timezone=True), nullable=False),
 )
 
+mcp_tool_invocations = Table(
+    "mcp_tool_invocations",
+    metadata,
+    Column("id", UUID(as_uuid=True), primary_key=True),
+    Column("workflow_id", UUID(as_uuid=True), ForeignKey("workflows.id", ondelete="CASCADE"), nullable=False),
+    Column("tool_name", Text, nullable=False),
+    Column("status", Text, nullable=False),
+    Column("duration_ms", Integer),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+)
+
 node_output_cache = Table(
     "node_output_cache",
     metadata,

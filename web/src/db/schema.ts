@@ -220,6 +220,21 @@ export const triggers = pgTable(
   (t) => [index("triggers_workflow_idx").on(t.workflowId)],
 );
 
+export const mcpToolInvocations = pgTable(
+  "mcp_tool_invocations",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workflowId: uuid("workflow_id")
+      .notNull()
+      .references(() => workflows.id, { onDelete: "cascade" }),
+    toolName: text("tool_name").notNull(),
+    status: text("status").notNull(),
+    durationMs: integer("duration_ms"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("mcp_invocations_workflow_idx").on(t.workflowId)],
+);
+
 export const nodeOutputCache = pgTable(
   "node_output_cache",
   {
