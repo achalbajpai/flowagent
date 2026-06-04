@@ -185,6 +185,41 @@ export const failedRuns = pgTable(
   (t) => [index("failed_runs_workflow_idx").on(t.workflowId)],
 );
 
+export const memories = pgTable(
+  "memories",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    namespace: text("namespace").notNull(),
+    content: text("content").notNull(),
+    embedding: text("embedding"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("memories_ns_idx").on(t.userId, t.namespace)],
+);
+
+export const triggers = pgTable(
+  "triggers",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workflowId: uuid("workflow_id")
+      .notNull()
+      .references(() => workflows.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    type: text("type").notNull(),
+    cron: text("cron"),
+    webhookSecret: text("webhook_secret"),
+    enabled: boolean("enabled").notNull().default(true),
+    lastFiredAt: timestamp("last_fired_at"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("triggers_workflow_idx").on(t.workflowId)],
+);
+
 export const nodeOutputCache = pgTable(
   "node_output_cache",
   {

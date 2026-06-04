@@ -125,6 +125,31 @@ failed_runs = Table(
     Column("created_at", DateTime(timezone=True), nullable=False),
 )
 
+memories = Table(
+    "memories",
+    metadata,
+    Column("id", UUID(as_uuid=True), primary_key=True),
+    Column("user_id", Text, ForeignKey("user.id", ondelete="CASCADE"), nullable=False),
+    Column("namespace", Text, nullable=False),
+    Column("content", Text, nullable=False),
+    Column("embedding", Text),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+)
+
+triggers = Table(
+    "triggers",
+    metadata,
+    Column("id", UUID(as_uuid=True), primary_key=True),
+    Column("workflow_id", UUID(as_uuid=True), ForeignKey("workflows.id", ondelete="CASCADE"), nullable=False),
+    Column("user_id", Text, ForeignKey("user.id", ondelete="CASCADE"), nullable=False),
+    Column("type", Text, nullable=False),
+    Column("cron", Text),
+    Column("webhook_secret", Text),
+    Column("enabled", Boolean, nullable=False),
+    Column("last_fired_at", DateTime(timezone=True)),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+)
+
 node_output_cache = Table(
     "node_output_cache",
     metadata,

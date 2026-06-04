@@ -10,6 +10,9 @@ import {
   Repeat,
   Merge,
   Clock,
+  Wand2,
+  Database,
+  Zap,
   type LucideIcon,
 } from "lucide-react";
 import { nodeConfigSchemas, type NodeType } from "./types";
@@ -175,6 +178,52 @@ export const NODE_SPECS: Record<NodeType, NodeSpec> = {
     icon: Clock,
     description: "Wait a number of seconds",
     fields: [{ key: "seconds", label: "Seconds", kind: "number" }],
+    outputs: ["out"],
+  },
+  transform: {
+    type: "transform",
+    label: "Transform",
+    icon: Wand2,
+    description: "Reshape data with Jinja",
+    fields: [
+      { key: "template", label: "Jinja template", kind: "textarea" },
+      { key: "outputVar", label: "Output variable", kind: "text" },
+    ],
+    outputs: ["out"],
+  },
+  rag: {
+    type: "rag",
+    label: "Memory",
+    icon: Database,
+    description: "Store or retrieve by similarity",
+    fields: [
+      {
+        key: "mode",
+        label: "Mode",
+        kind: "select",
+        options: ["store", "retrieve"],
+      },
+      { key: "namespace", label: "Namespace", kind: "text" },
+      { key: "textTemplate", label: "Text", kind: "textarea" },
+      { key: "topK", label: "Top K", kind: "number" },
+      { key: "outputVar", label: "Output variable", kind: "text" },
+    ],
+    outputs: ["out"],
+  },
+  trigger: {
+    type: "trigger",
+    label: "Trigger",
+    icon: Zap,
+    description: "Start on cron, webhook, or MCP",
+    fields: [
+      {
+        key: "kind",
+        label: "Kind",
+        kind: "select",
+        options: ["manual", "cron", "webhook", "mcp"],
+      },
+      { key: "cron", label: "Cron expression", kind: "text" },
+    ],
     outputs: ["out"],
   },
 };

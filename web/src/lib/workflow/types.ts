@@ -12,6 +12,9 @@ export const NODE_TYPES = [
   "loop",
   "merge",
   "delay",
+  "transform",
+  "rag",
+  "trigger",
 ] as const;
 
 export type NodeType = (typeof NODE_TYPES)[number];
@@ -72,6 +75,21 @@ export const nodeConfigSchemas = {
   }),
   delay: z.object({
     seconds: z.number().int().min(1).max(3600).default(5),
+  }),
+  transform: z.object({
+    template: z.string().default("{{ input }}"),
+    outputVar: z.string().default("transform"),
+  }),
+  rag: z.object({
+    mode: z.enum(["store", "retrieve"]).default("retrieve"),
+    namespace: z.string().default("default"),
+    textTemplate: z.string().default("{{input}}"),
+    topK: z.number().int().min(1).max(20).default(3),
+    outputVar: z.string().default("rag"),
+  }),
+  trigger: z.object({
+    kind: z.enum(["manual", "cron", "webhook", "mcp"]).default("manual"),
+    cron: z.string().default(""),
   }),
 } satisfies Record<NodeType, z.ZodTypeAny>;
 
