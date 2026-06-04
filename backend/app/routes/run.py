@@ -33,6 +33,9 @@ async def start_run(workflow_id: str, body: RunRequest):
     if body.user_id and workflow["user_id"] != body.user_id:
         raise HTTPException(403, "Not your workflow")
 
+    if await repo.budget_exceeded(workflow_id):
+        raise HTTPException(429, "Monthly budget exceeded")
+
     if body.idempotency_key:
         existing = await repo.find_run_by_idempotency(workflow_id, body.idempotency_key)
         if existing:

@@ -47,10 +47,16 @@ async def create_run(
     idempotency_key: str | None = None,
 ) -> str:
     run_id = uuid.uuid4()
+    ws_stmt = select(workflows.c.workspace_id).where(
+        workflows.c.id == uuid.UUID(workflow_id)
+    )
+    async with get_engine().connect() as conn:
+        workspace_id = (await conn.execute(ws_stmt)).scalar()
     stmt = insert(runs).values(
         id=run_id,
         workflow_id=uuid.UUID(workflow_id),
         user_id=user_id,
+        workspace_id=workspace_id,
         status="running",
         input=input_value,
         idempotency_key=idempotency_key,
@@ -214,6 +220,59 @@ async def get_cached_output(cache_key: str) -> Any | None:
     if row["expires_at"] < _now():
         return None
     return row["output"]
+
+
+async def rollup_run_cost(run_id: str) -> None:
+    from sqlalchemy import func
+
+    totals_stmt = select(
+        func.coalesce(func.sum(run_events.c.cost_usd), 0),
+        func.coalesce(func.sum(run_events.c.tokens), 0),
+    ).where(run_events.c.run_id == uuid.UUID(run_id))
+    async with get_engine().connect() as conn:
+        row = (await conn.execute(totals_stmt)).first()
+    cost, tokens = (row[0], row[1]) if row else (0, 0)
+
+    stmt = (
+        update(runs)
+        .where(runs.c.id == uuid.UUID(run_id))
+        .values(cost_usd=cost, tokens_total=tokens)
+    )
+    async with get_engine().begin() as conn:
+        await conn.execute(stmt)
+
+
+async def budget_exceeded(workflow_id: str) -> bool:
+    from datetime import datetime, timezone
+
+    from sqlalchemy import func
+
+    from app.db.tables import workspaces
+
+    wf_stmt = select(workflows.c.workspace_id).where(
+        workflows.c.id == uuid.UUID(workflow_id)
+    )
+    async with get_engine().connect() as conn:
+        wf = (await conn.execute(wf_stmt)).mappings().first()
+        if not wf or not wf["workspace_id"]:
+            return False
+
+        budget_stmt = select(workspaces.c.monthly_budget_usd).where(
+            workspaces.c.id == wf["workspace_id"]
+        )
+        budget = (await conn.execute(budget_stmt)).scalar()
+        if budget is None:
+            return False
+
+        now = datetime.now(timezone.utc)
+        month_start = datetime(now.year, now.month, 1, tzinfo=timezone.utc)
+        spend_stmt = select(func.coalesce(func.sum(runs.c.cost_usd), 0)).where(
+            runs.c.workspace_id == wf["workspace_id"],
+            runs.c.started_at >= month_start,
+        )
+        spend = (await conn.execute(spend_stmt)).scalar()
+
+    return float(spend or 0) >= float(budget)
 
 
 async def get_credentials_map(user_id: str) -> dict[str, str]:

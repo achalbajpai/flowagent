@@ -60,6 +60,7 @@ async def _drive(run_id: str, workflow_graph: dict[str, Any], payload: Any) -> N
 
             final = await graph.aget_state(config)
             output = _final_output(final.values)
+            await repo.rollup_run_cost(run_id)
             await repo.set_run_status(run_id, "done", output=output)
             await _status(run_id, "done", {"output": output})
             log.info("run.done", run_id=run_id)
