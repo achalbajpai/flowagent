@@ -5,7 +5,12 @@ from __future__ import annotations
 import contextvars
 from typing import Any
 
-from app.graph.state import GraphState, render_template, resolve_value
+from app.graph.state import (
+    GraphState,
+    render_code_template,
+    render_template,
+    resolve_value,
+)
 
 _credentials: contextvars.ContextVar[dict[str, str]] = contextvars.ContextVar(
     "credentials", default={}
@@ -26,6 +31,10 @@ def _namespace(state: GraphState) -> dict[str, Any]:
 
 def resolve(template: str, state: GraphState) -> str:
     return render_template(template, _namespace(state))
+
+
+def resolve_code(template: str, state: GraphState) -> str:
+    return render_code_template(template, _namespace(state))
 
 
 def resolve_structured(template: str, state: GraphState) -> Any:

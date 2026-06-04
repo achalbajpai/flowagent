@@ -79,4 +79,22 @@ def _stringify(value: Any) -> str:
     return str(value)
 
 
+def render_code_template(template: str, namespace: dict[str, Any]) -> str:
+    """Substitute {{var}} for code: escape values so they cannot break out of a string literal."""
+
+    def replace(match: re.Match[str]) -> str:
+        found, value = _walk_path(match.group(1), namespace)
+        if not found:
+            return match.group(0)
+        text = _stringify(value)
+        return text.translate(_CODE_ESCAPES)
+
+    return _TEMPLATE.sub(replace, template)
+
+
+_CODE_ESCAPES = str.maketrans(
+    {"\\": "\\\\", '"': '\\"', "'": "\\'", "\n": "\\n", "\r": "\\r", "\t": "\\t"}
+)
+
+
 NodeHandler = Callable[[GraphState, dict[str, Any]], Awaitable[dict[str, Any]]]
