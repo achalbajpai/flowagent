@@ -1,8 +1,12 @@
 "use server";
 
-import { eq, and, desc } from "drizzle-orm";
+import { eq, and, or, desc, inArray } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { requireUser } from "@/lib/session";
+import {
+  personalWorkspace,
+  requireWorkflowAccess,
+} from "@/lib/workspace/rbac";
 import { workflowGraphSchema, type WorkflowGraph } from "./types";
 import { validateGraph } from "./validate";
 import { migrateGraph, CURRENT_SCHEMA_VERSION } from "./migrate";
@@ -19,6 +23,11 @@ function slugify(name: string): string {
 
 export async function listWorkflows() {
   const user = await requireUser();
+  const memberWorkspaces = db
+    .select({ id: schema.memberships.workspaceId })
+    .from(schema.memberships)
+    .where(eq(schema.memberships.userId, user.id));
+
   return db
     .select({
       id: schema.workflows.id,
@@ -26,16 +35,23 @@ export async function listWorkflows() {
       updatedAt: schema.workflows.updatedAt,
     })
     .from(schema.workflows)
-    .where(eq(schema.workflows.userId, user.id))
+    .where(
+      or(
+        eq(schema.workflows.userId, user.id),
+        inArray(schema.workflows.workspaceId, memberWorkspaces),
+      ),
+    )
     .orderBy(desc(schema.workflows.updatedAt));
 }
 
 export async function createWorkflow(name: string) {
   const user = await requireUser();
+  const workspaceId = await personalWorkspace(user.id);
   const [row] = await db
     .insert(schema.workflows)
     .values({
       userId: user.id,
+      workspaceId,
       name,
       slug: slugify(name),
       graph: { nodes: [], edges: [] },
@@ -46,10 +62,11 @@ export async function createWorkflow(name: string) {
 
 export async function loadWorkflow(id: string) {
   const user = await requireUser();
+  if (!(await requireWorkflowAccess(id, user.id, "viewer"))) return null;
   const [row] = await db
     .select()
     .from(schema.workflows)
-    .where(and(eq(schema.workflows.id, id), eq(schema.workflows.userId, user.id)))
+    .where(eq(schema.workflows.id, id))
     .limit(1);
   if (!row) return null;
 
@@ -68,6 +85,9 @@ export async function saveWorkflow(input: {
   graph: unknown;
 }) {
   const user = await requireUser();
+  if (!(await requireWorkflowAccess(input.id, user.id, "editor"))) {
+    throw new Error("Not authorized");
+  }
 
   const graph = workflowGraphSchema.parse(input.graph);
   const validation = validateGraph(graph);
@@ -82,12 +102,7 @@ export async function saveWorkflow(input: {
       schemaVersion: CURRENT_SCHEMA_VERSION,
       updatedAt: new Date(),
     })
-    .where(
-      and(
-        eq(schema.workflows.id, input.id),
-        eq(schema.workflows.userId, user.id),
-      ),
-    )
+    .where(eq(schema.workflows.id, input.id))
     .returning({ id: schema.workflows.id });
 
   if (!updated) {
