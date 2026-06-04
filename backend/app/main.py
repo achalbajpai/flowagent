@@ -11,6 +11,7 @@ import asyncio
 
 from app.logging_config import configure_logging, get_logger
 from app.routes.approve import router as approve_router
+from app.routes.generate import router as generate_router
 from app.routes.replay import router as replay_router
 from app.routes.run import router as run_router
 from app.routes.runs_extra import router as runs_extra_router
@@ -62,6 +63,7 @@ def create_app() -> FastAPI:
     app.include_router(replay_router)
     app.include_router(runs_extra_router)
     app.include_router(triggers_router)
+    app.include_router(generate_router)
     return app
 
 
