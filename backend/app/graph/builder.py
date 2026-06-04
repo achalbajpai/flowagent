@@ -5,6 +5,7 @@ from __future__ import annotations
 import time
 from typing import Any
 
+from langgraph.errors import GraphBubbleUp
 from langgraph.graph import END, START, StateGraph
 
 from app.db import repo
@@ -47,6 +48,8 @@ def _wrap_handler(node: dict[str, Any], run_id: str):
         started = time.monotonic()
         try:
             update = await run_with_retry(handler, state, config, node_id)
+        except GraphBubbleUp:
+            raise
         except Exception as exc:
             await _emit(run_id, node_id, "node_error", {"error": str(exc)})
             log.error("node.error", node_id=node_id, error=str(exc))
@@ -159,10 +162,11 @@ def _add_branch(builder: StateGraph, node_id: str, node_edges: list[dict]) -> No
     }
 
     def route(state: GraphState) -> str:
-        return state.get("branch", "true")
+        branch = state.get("branch", "true")
+        return branch if branch in routes else END
 
     builder.add_conditional_edges(
         node_id,
         route,
-        {handle: target for handle, target in routes.items()},
+        {**routes, END: END},
     )

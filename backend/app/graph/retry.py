@@ -5,6 +5,8 @@ from __future__ import annotations
 import asyncio
 from typing import Any, Awaitable, Callable
 
+from langgraph.errors import GraphBubbleUp
+
 from app.graph.state import GraphState
 from app.logging_config import get_logger
 
@@ -26,6 +28,8 @@ async def run_with_retry(
     while True:
         try:
             return await handler(state, config)
+        except GraphBubbleUp:
+            raise
         except Exception as exc:
             if attempt >= max_retries:
                 raise

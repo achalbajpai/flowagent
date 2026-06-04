@@ -94,6 +94,8 @@ def _final_output(values: dict[str, Any]) -> dict[str, Any]:
 
 
 async def _status(run_id: str, status: str, payload: dict[str, Any]) -> None:
+    if status in ("done", "error"):
+        await repo.append_event(run_id, "", "run_status", payload={"status": status, **payload})
     await manager.broadcast(
         run_id, {"nodeId": "", "type": "run_status", "payload": {"status": status, **payload}}
     )
