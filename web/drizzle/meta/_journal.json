@@ -50,6 +50,13 @@
       "when": 1780593278437,
       "tag": "0006_far_jimmy_woo",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1780593817324,
+      "tag": "0007_nervous_norrin_radd",
+      "breakpoints": true
     }
   ]
 }

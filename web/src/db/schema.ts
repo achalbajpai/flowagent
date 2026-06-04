@@ -96,6 +96,7 @@ export const workspaces = pgTable("workspaces", {
     .notNull()
     .references(() => user.id, { onDelete: "cascade" }),
   personal: boolean("personal").notNull().default(false),
+  monthlyBudgetUsd: numeric("monthly_budget_usd", { precision: 12, scale: 2 }),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
@@ -164,6 +165,8 @@ export const workflows = pgTable(
     publishedAt: timestamp("published_at"),
     mcpKey: text("mcp_key"),
     mcpInputs: jsonb("mcp_inputs"),
+    isPublic: boolean("is_public").notNull().default(false),
+    sourceWorkflowId: uuid("source_workflow_id"),
     schemaVersion: integer("schema_version").notNull().default(1),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),

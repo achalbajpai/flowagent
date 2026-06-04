@@ -56,6 +56,7 @@ workspaces = Table(
     Column("slug", Text, nullable=False, unique=True),
     Column("owner_id", Text, ForeignKey("user.id", ondelete="CASCADE"), nullable=False),
     Column("personal", Boolean, nullable=False),
+    Column("monthly_budget_usd", Numeric(12, 2)),
     Column("created_at", DateTime(timezone=True), nullable=False),
 )
 
@@ -102,6 +103,8 @@ workflows = Table(
     Column("published_at", DateTime(timezone=True)),
     Column("mcp_key", Text),
     Column("mcp_inputs", JSONB),
+    Column("is_public", Boolean, nullable=False),
+    Column("source_workflow_id", UUID(as_uuid=True)),
     Column("schema_version", Integer, nullable=False),
     Column("created_at", DateTime(timezone=True), nullable=False),
     Column("updated_at", DateTime(timezone=True), nullable=False),
