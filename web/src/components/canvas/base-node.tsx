@@ -53,9 +53,7 @@ export function BaseNode({
           style={{ background: labelColor }}
         />
       )}
-      {type !== "llm" && type !== "search" && (
-        <Handle type="target" position={Position.Left} className="bg-border-strong!" />
-      )}
+      <Handle type="target" position={Position.Left} className="bg-border-strong!" />
 
       <div className="flex items-center gap-2 border-b border-border px-3 py-2">
         <span className="flex h-6 w-6 items-center justify-center rounded bg-accent-tint text-accent">
