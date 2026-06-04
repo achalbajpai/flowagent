@@ -97,11 +97,14 @@ export function useRunSocket() {
         applyEvent(data as RunEvent);
       };
 
-      ws.onclose = () => {
+      ws.onclose = (event) => {
         if (intentionalCloseRef.current) {
           return;
         }
         if (isTerminal(runStatusRef.current)) {
+          return;
+        }
+        if (event.code === 1000) {
           return;
         }
         if (reconnectAttemptsRef.current >= MAX_RECONNECT_ATTEMPTS) {
