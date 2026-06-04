@@ -44,16 +44,33 @@ export async function listWorkflows() {
     .orderBy(desc(schema.workflows.updatedAt));
 }
 
+async function uniqueSlug(userId: string, base: string): Promise<string> {
+  const taken = new Set(
+    (
+      await db
+        .select({ slug: schema.workflows.slug })
+        .from(schema.workflows)
+        .where(eq(schema.workflows.userId, userId))
+    ).map((r) => r.slug),
+  );
+  if (!taken.has(base)) return base;
+  for (let n = 2; ; n++) {
+    const candidate = `${base}_${n}`;
+    if (!taken.has(candidate)) return candidate;
+  }
+}
+
 export async function createWorkflow(name: string) {
   const user = await requireUser();
   const workspaceId = await personalWorkspace(user.id);
+  const slug = await uniqueSlug(user.id, slugify(name));
   const [row] = await db
     .insert(schema.workflows)
     .values({
       userId: user.id,
       workspaceId,
       name,
-      slug: slugify(name),
+      slug,
       graph: { nodes: [], edges: [] },
     })
     .returning({ id: schema.workflows.id });
