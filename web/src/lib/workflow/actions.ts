@@ -113,7 +113,6 @@ export async function saveWorkflow(input: {
     .update(schema.workflows)
     .set({
       name: input.name,
-      slug: slugify(input.name),
       description: input.description,
       graph,
       schemaVersion: CURRENT_SCHEMA_VERSION,
