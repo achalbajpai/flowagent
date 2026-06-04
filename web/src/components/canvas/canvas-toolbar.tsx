@@ -34,26 +34,26 @@ export function CanvasToolbar({
   const [description, setDescription] = useState(initialDescription);
   const [message, setMessage] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
-  const inputRef = useRef(input);
 
+  const onRunClickRef = useRef<() => void>(() => {});
   useEffect(() => {
-    inputRef.current = input;
-  }, [input]);
+    registerRun?.(() => onRunClickRef.current());
+  }, [registerRun]);
 
-  useEffect(() => {
-    registerRun?.(() => onRun(inputRef.current));
-  }, [registerRun, onRun]);
+  function persist() {
+    return saveWorkflow({
+      id: workflowId,
+      name,
+      description,
+      graph: getGraph(),
+    });
+  }
 
   function onSave() {
     setMessage(null);
     startTransition(async () => {
       try {
-        const result = await saveWorkflow({
-          id: workflowId,
-          name,
-          description,
-          graph: getGraph(),
-        });
+        const result = await persist();
         setMessage(
           result.ok ? "Saved" : `Saved · ${result.errors[0] ?? "has warnings"}`,
         );
@@ -62,6 +62,23 @@ export function CanvasToolbar({
       }
     });
   }
+
+  function onRunClick() {
+    if (getGraph().nodes.length === 0) {
+      setMessage("Add a node first");
+      return;
+    }
+    setMessage(null);
+    startTransition(async () => {
+      try {
+        await persist();
+        onRun(input);
+      } catch {
+        setMessage("Save failed");
+      }
+    });
+  }
+  onRunClickRef.current = onRunClick;
 
   return (
     <header className="flex items-center gap-3 border-b border-border bg-surface px-4 py-2">
@@ -104,8 +121,8 @@ export function CanvasToolbar({
       />
       <Button
         size="sm"
-        onClick={() => onRun(input)}
-        disabled={runStatus === "running"}
+        onClick={onRunClick}
+        disabled={runStatus === "running" || pending}
       >
         <Play size={14} />
         Run
