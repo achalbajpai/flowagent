@@ -18,6 +18,7 @@ import { UseCases } from "@/components/marketing/use-cases";
 import { SiteNav } from "@/components/marketing/site-nav";
 import { SiteFooter } from "@/components/marketing/site-footer";
 import { CtaButton } from "@/components/marketing/cta-button";
+import { getSession } from "@/lib/session";
 
 const STEPS = [
   {
@@ -41,7 +42,10 @@ const STEPS = [
   },
 ];
 
-export default function Home() {
+export default async function Home() {
+  const session = await getSession();
+  const startHref = session?.user ? "/app" : "/signup";
+
   return (
     <main className="relative min-h-screen bg-bg">
       <Cursor />
@@ -76,7 +80,7 @@ export default function Home() {
               watch it run live, and call it from Claude like any other tool.
             </p>
             <div className="mt-9 flex flex-wrap items-center justify-center gap-3">
-              <CtaButton href="/signup">Start building</CtaButton>
+              <CtaButton href={startHref}>Start building</CtaButton>
               <CtaButton href="#how" variant="secondary">
                 See how it works
               </CtaButton>
@@ -206,7 +210,7 @@ export default function Home() {
                     Open the canvas and build something.
                   </h2>
                   <div className="flex flex-wrap items-center justify-center gap-3">
-                    <CtaButton href="/signup">Start building</CtaButton>
+                    <CtaButton href={startHref}>Start building</CtaButton>
                     <CtaButton href="/app" variant="secondary">
                       Open app
                     </CtaButton>
