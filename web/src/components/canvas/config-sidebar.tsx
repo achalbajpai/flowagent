@@ -78,7 +78,7 @@ export function ConfigSidebar({ node, onChange, onDelete }: Props) {
                   onChange={(e) => update(field.key, e.target.value, field.kind)}
                   onBlur={commitNow}
                   rows={4}
-                  className="w-full rounded-md border border-border bg-bg px-3 py-2 font-mono text-xs text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+                  className="w-full rounded-md border border-border bg-bg px-3 py-2 font-mono text-xs tabular-nums text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
                 />
               ) : field.kind === "select" ? (
                 <select

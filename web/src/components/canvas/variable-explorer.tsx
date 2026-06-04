@@ -21,7 +21,7 @@ export function VariableExplorer({ state, title = "State" }: Props) {
             <div key={key} className="px-4 py-3">
               <dt className="mb-1 font-mono text-xs text-accent">{key}</dt>
               <dd>
-                <pre className="overflow-x-auto whitespace-pre-wrap break-words font-mono text-xs text-fg">
+                <pre className="overflow-x-auto whitespace-pre-wrap break-words font-mono text-xs tabular-nums text-fg">
                   {format(value)}
                 </pre>
               </dd>

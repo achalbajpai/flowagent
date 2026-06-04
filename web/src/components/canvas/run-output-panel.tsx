@@ -43,7 +43,7 @@ function OutputEntry({ name, value }: { name: string; value: unknown }) {
         <span className="text-xs text-fg-muted">{open ? "−" : "+"}</span>
       </button>
       {open && (
-        <pre className="overflow-x-auto whitespace-pre-wrap break-words border-t border-border px-3 py-2 font-mono text-xs text-fg">
+        <pre className="overflow-x-auto whitespace-pre-wrap break-words border-t border-border px-3 py-2 font-mono text-xs tabular-nums text-fg">
           {format(value)}
         </pre>
       )}
