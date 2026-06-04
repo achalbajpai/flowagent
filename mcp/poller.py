@@ -11,7 +11,9 @@ import structlog
 from fastmcp import FastMCP
 from fastmcp.tools import Tool
 
+from analytics import record_invocation
 from runner import run_workflow
+from sanitize import sanitize_description
 from settings import get_settings
 
 log = structlog.get_logger("flowagent.mcp.poller")
@@ -32,16 +34,29 @@ def _tool_name(slug: str) -> str:
 def _make_tool(workflow: asyncpg.Record) -> Tool:
     workflow_id = workflow["id"]
     user_id = workflow["user_id"]
-    description = workflow["description"] or f"Run the '{workflow['name']}' workflow."
+    tool_name = _tool_name(workflow["slug"])
+    raw = workflow["description"] or f"Run the '{workflow['name']}' workflow."
+    description = sanitize_description(raw)
 
     async def tool(input: str = "") -> str:
-        return await run_workflow(workflow_id, user_id, input)
+        import time
 
-    return Tool.from_function(
-        tool,
-        name=_tool_name(workflow["slug"]),
-        description=description,
-    )
+        started = time.monotonic()
+        status = "done"
+        try:
+            result = await run_workflow(workflow_id, user_id, input)
+            return result
+        except Exception:
+            status = "error"
+            raise
+        finally:
+            duration = int((time.monotonic() - started) * 1000)
+            try:
+                await record_invocation(workflow_id, tool_name, status, duration)
+            except Exception as exc:
+                log.warning("analytics.failed", error=str(exc))
+
+    return Tool.from_function(tool, name=tool_name, description=description)
 
 
 async def poll_loop(mcp: FastMCP) -> None:
