@@ -15,10 +15,26 @@ export interface FlowNodeData {
   [key: string]: unknown;
 }
 
+const SUMMARY_FIELDS: Partial<Record<NodeType, string[]>> = {
+  llm: ["promptTemplate", "systemPrompt"],
+  search: ["queryTemplate"],
+  code: ["code"],
+  http: ["urlTemplate"],
+  email: ["to"],
+  condition: ["expression"],
+  approve: ["message"],
+  subworkflow: ["workflowSlug"],
+  loop: ["itemsVar"],
+  transform: ["template"],
+};
+
 function summarize(type: NodeType, config: Record<string, unknown>): string {
-  const firstField = NODE_SPECS[type].fields[0]?.key;
-  const value = firstField ? config[firstField] : undefined;
-  return typeof value === "string" && value ? value : NODE_SPECS[type].description;
+  const keys = SUMMARY_FIELDS[type] ?? [NODE_SPECS[type].fields[0]?.key];
+  for (const key of keys) {
+    const value = key ? config[key] : undefined;
+    if (typeof value === "string" && value.trim()) return value;
+  }
+  return NODE_SPECS[type].description;
 }
 
 function makeNodeComponent(type: NodeType) {

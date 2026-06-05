@@ -57,9 +57,11 @@ function CanvasInner({
   const [commandOpen, setCommandOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [menu, setMenu] = useState<ContextMenuState | null>(null);
+  const [dirty, setDirty] = useState(false);
   const wrapper = useRef<HTMLDivElement>(null);
   const clipboard = useRef<Node[]>([]);
   const runRef = useRef<(() => void) | null>(null);
+  const mountedRef = useRef(false);
 
   const { screenToFlowPosition, fitView, setCenter } = useReactFlow();
   const { statuses, runStatus, runError, startRun } = useRunSocket();
@@ -69,6 +71,11 @@ function CanvasInner({
   useEffect(() => {
     nodesRef.current = nodes;
     edgesRef.current = edges;
+    if (mountedRef.current) {
+      setDirty(true);
+    } else {
+      mountedRef.current = true;
+    }
   }, [nodes, edges]);
 
   const { takeSnapshot, undo, redo } = useUndoRedo({
@@ -358,6 +365,8 @@ function CanvasInner({
         initialDescription={initialDescription}
         getGraph={() => ({ nodes, edges })}
         runStatus={runStatus}
+        dirty={dirty}
+        onSaved={() => setDirty(false)}
         onRun={(input) => startRun(workflowId, input)}
         registerRun={(fn) => {
           runRef.current = fn;

@@ -16,6 +16,8 @@ interface Props {
   initialDescription: string;
   getGraph: () => { nodes: Node[]; edges: Edge[] };
   runStatus: RunStatus;
+  dirty?: boolean;
+  onSaved?: () => void;
   onRun: (input: string) => void;
   registerRun?: (run: () => void) => void;
 }
@@ -26,6 +28,8 @@ export function CanvasToolbar({
   initialDescription,
   getGraph,
   runStatus,
+  dirty,
+  onSaved,
   onRun,
   registerRun,
 }: Props) {
@@ -57,6 +61,7 @@ export function CanvasToolbar({
         setMessage(
           result.ok ? "Saved" : `Saved · ${result.errors[0] ?? "has warnings"}`,
         );
+        onSaved?.();
       } catch {
         setMessage("Save failed");
       }
@@ -72,6 +77,7 @@ export function CanvasToolbar({
     startTransition(async () => {
       try {
         await persist();
+        onSaved?.();
         onRun(input);
       } catch {
         setMessage("Save failed");
@@ -99,9 +105,6 @@ export function CanvasToolbar({
         aria-label="Workflow description"
       />
       {message && <span className="text-xs text-fg-muted">{message}</span>}
-      {runStatus !== "idle" && (
-        <span className="text-xs text-fg-muted">{runStatus}</span>
-      )}
       <ThemeToggle />
       <Button
         variant="secondary"
@@ -110,6 +113,9 @@ export function CanvasToolbar({
         disabled={pending}
         data-canvas-save
       >
+        {dirty && !pending && (
+          <span className="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-accent" />
+        )}
         {pending ? "Saving…" : "Save"}
       </Button>
       <Input
