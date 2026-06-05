@@ -89,6 +89,16 @@ function CanvasInner({
     [nodes, statuses],
   );
 
+  const styledEdges = useMemo(
+    () =>
+      edges.map((e) =>
+        statuses[e.source] === "running"
+          ? { ...e, animated: true, style: { stroke: "var(--color-run)" } }
+          : e,
+      ),
+    [edges, statuses],
+  );
+
   const onConnect = useCallback(
     (connection: Connection) => {
       takeSnapshot();
@@ -367,7 +377,7 @@ function CanvasInner({
         >
           <ReactFlow
             nodes={styledNodes}
-            edges={edges}
+            edges={styledEdges}
             onNodesChange={onNodesChange}
             onEdgesChange={onEdgesChange}
             onConnect={onConnect}

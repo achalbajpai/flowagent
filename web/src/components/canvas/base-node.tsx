@@ -12,9 +12,11 @@ export type NodeStatus = "idle" | "pending" | "running" | "done" | "error";
 const STATUS_RING: Record<NodeStatus, string> = {
   idle: "ring-border",
   pending: "ring-border-strong",
-  running: "ring-run animate-pulse",
+  running:
+    "ring-run scale-[1.02] shadow-[0_0_18px_-2px_color-mix(in_oklch,var(--color-run)_55%,transparent)]",
   done: "ring-ok",
-  error: "ring-err",
+  error:
+    "ring-err shadow-[0_0_18px_-2px_color-mix(in_oklch,var(--color-err)_50%,transparent)]",
 };
 
 export function BaseNode({
@@ -40,7 +42,7 @@ export function BaseNode({
     <div
       data-status={status}
       className={cn(
-        "relative w-56 overflow-hidden rounded-md border border-border bg-surface ring-2 transition-shadow",
+        "relative w-56 overflow-hidden rounded-md border border-border bg-surface ring-2 transition-all duration-300",
         STATUS_RING[status],
         selected && "border-accent",
         disabled && "opacity-50 grayscale",

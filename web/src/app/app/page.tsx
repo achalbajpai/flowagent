@@ -40,9 +40,14 @@ export default async function AppPage() {
       ) : (
         <div className="grid gap-3 sm:grid-cols-2">
           {workflows.map((wf) => (
-            <Link key={wf.id} href={`/app/${wf.id}`}>
-              <Frame className="rounded-md p-4 transition-colors hover:border-border-strong">
-                <h2 className="font-medium">{wf.name}</h2>
+            <Link key={wf.id} href={`/app/${wf.id}`} className="group">
+              <Frame className="rounded-md p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-border-strong hover:shadow-[0_8px_24px_-12px_rgba(0,0,0,0.4)]">
+                <div className="flex items-center justify-between">
+                  <h2 className="font-medium">{wf.name}</h2>
+                  <span className="text-xs text-accent opacity-0 transition-opacity group-hover:opacity-100">
+                    Open →
+                  </span>
+                </div>
                 <p className="mt-1 text-xs text-fg-muted">
                   Updated {new Date(wf.updatedAt!).toLocaleDateString()}
                 </p>
