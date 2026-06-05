@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import { Kicker } from "@/components/brand/kicker";
+import { publishWorkflow } from "@/lib/workflow/actions";
 
 type Status = "idle" | "running" | "paused" | "done" | "error";
 
@@ -10,6 +11,9 @@ interface Props {
   status?: Status;
   error?: string | null;
   title?: string;
+  workflowId?: string;
+  slug?: string;
+  initialPublished?: boolean;
 }
 
 export function RunOutputPanel({
@@ -17,6 +21,9 @@ export function RunOutputPanel({
   status = "done",
   error = null,
   title = "Run output",
+  workflowId,
+  slug,
+  initialPublished = false,
 }: Props) {
   const entries = Object.entries(vars).filter(([k]) => !k.startsWith("__"));
 
@@ -27,6 +34,13 @@ export function RunOutputPanel({
         <StatusPill status={status} />
       </div>
       <div className="flex-1 space-y-2 overflow-y-auto p-4">
+        {status === "done" && workflowId && slug && (
+          <PublishCallout
+            workflowId={workflowId}
+            slug={slug}
+            initialPublished={initialPublished}
+          />
+        )}
         {status === "error" && error && (
           <p className="rounded-md border border-err/40 bg-err/10 px-3 py-2 text-xs text-err">
             {error}
@@ -95,4 +109,71 @@ function format(value: unknown): string {
   } catch {
     return String(value);
   }
+}
+
+function PublishCallout({
+  workflowId,
+  slug,
+  initialPublished,
+}: {
+  workflowId: string;
+  slug: string;
+  initialPublished: boolean;
+}) {
+  const [published, setPublished] = useState(initialPublished);
+  const [pending, startTransition] = useTransition();
+  const [errors, setErrors] = useState<string[]>([]);
+  const toolName = `run_workflow_${slug.toLowerCase().replace(/[^a-z0-9_]/g, "_")}`;
+
+  function onPublish() {
+    setErrors([]);
+    startTransition(async () => {
+      const result = await publishWorkflow(workflowId);
+      if (result.ok) setPublished(true);
+      else setErrors(result.errors);
+    });
+  }
+
+  if (!published) {
+    return (
+      <div className="rounded-md border border-accent/30 bg-accent-tint/40 p-3">
+        <p className="text-xs font-medium text-fg">This workflow runs. Publish it to use it anywhere.</p>
+        <p className="mt-1 text-[11px] text-fg-muted">
+          Publishing exposes it as an MCP tool, a webhook, and in the playground.
+        </p>
+        {errors.length > 0 && (
+          <p className="mt-1 text-[11px] text-err">{errors[0]}</p>
+        )}
+        <button
+          onClick={onPublish}
+          disabled={pending}
+          className="mt-2 rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-accent-fg disabled:opacity-50"
+        >
+          {pending ? "Publishing…" : "Publish"}
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="rounded-md border border-ok/30 bg-ok/5 p-3">
+      <p className="text-xs font-medium text-ok">Published. Use it from:</p>
+      <ul className="mt-2 space-y-2 text-[11px] text-fg-muted">
+        <li>
+          <span className="text-fg">Claude Desktop</span> — tool{" "}
+          <code className="font-mono text-accent">{toolName}</code>
+        </li>
+        <li>
+          <span className="text-fg">Playground</span> —{" "}
+          <a href={`/app/${workflowId}/playground`} className="text-accent underline">
+            test it here
+          </a>
+        </li>
+        <li>
+          <span className="text-fg">Webhook / cron</span> — add a Trigger node to start it on a
+          schedule or a signed URL
+        </li>
+      </ul>
+    </div>
+  );
 }

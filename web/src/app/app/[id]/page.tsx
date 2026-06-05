@@ -20,8 +20,10 @@ export default async function EditorPage({
     <div className="h-screen">
       <Canvas
         workflowId={workflow.id}
+        slug={workflow.slug}
         initialName={workflow.name}
         initialDescription={workflow.description}
+        initialPublished={workflow.publishedAt != null}
         initialNodes={graph.nodes ?? []}
         initialEdges={graph.edges ?? []}
       />
