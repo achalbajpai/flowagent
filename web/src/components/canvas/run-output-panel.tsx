@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { ArrowRight, Check, CheckCircle2, Copy } from "lucide-react";
 import { Kicker } from "@/components/brand/kicker";
 import { publishWorkflow } from "@/lib/workflow/actions";
 
@@ -155,44 +156,91 @@ function PublishCallout({
 
   if (!published) {
     return (
-      <div className="rounded-md border border-accent/30 bg-accent-tint/40 p-3">
-        <p className="text-xs font-medium text-fg">This workflow runs. Publish it to use it anywhere.</p>
-        <p className="mt-1 text-[11px] text-fg-muted">
-          Publishing exposes it as an MCP tool, a webhook, and in the playground.
+      <div className="rounded-lg border border-border bg-bg p-4">
+        <p className="text-sm font-medium text-fg">Ready to publish</p>
+        <p className="mt-1 text-xs leading-relaxed text-fg-muted">
+          Publishing turns this workflow into a callable tool, a webhook, and a playground.
         </p>
-        {errors.length > 0 && (
-          <p className="mt-1 text-[11px] text-err">{errors[0]}</p>
-        )}
+        {errors.length > 0 && <p className="mt-2 text-xs text-err">{errors[0]}</p>}
         <button
           onClick={onPublish}
           disabled={pending}
-          className="mt-2 rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-accent-fg disabled:opacity-50"
+          className="mt-3 w-full rounded-md bg-accent px-3 py-2 text-sm font-medium text-accent-fg transition-opacity hover:opacity-90 disabled:opacity-50"
         >
-          {pending ? "Publishing…" : "Publish"}
+          {pending ? "Publishing…" : "Publish workflow"}
         </button>
       </div>
     );
   }
 
   return (
-    <div className="rounded-md border border-ok/30 bg-ok/5 p-3">
-      <p className="text-xs font-medium text-ok">Published. Use it from:</p>
-      <ul className="mt-2 space-y-2 text-[11px] text-fg-muted">
-        <li>
-          <span className="text-fg">Claude Desktop</span> — tool{" "}
-          <code className="font-mono text-accent">{toolName}</code>
-        </li>
-        <li>
-          <span className="text-fg">Playground</span> —{" "}
-          <a href={`/app/${workflowId}/playground`} className="text-accent underline">
-            test it here
-          </a>
-        </li>
-        <li>
-          <span className="text-fg">Webhook / cron</span> — add a Trigger node to start it on a
-          schedule or a signed URL
-        </li>
-      </ul>
+    <div className="rounded-lg border border-border bg-bg p-4">
+      <div className="flex items-center gap-2">
+        <CheckCircle2 size={14} className="text-ok" />
+        <p className="text-sm font-medium text-fg">Published</p>
+      </div>
+
+      <p className="mt-3 text-[11px] font-medium uppercase tracking-wider text-fg-muted">
+        MCP tool name
+      </p>
+      <CopyRow value={toolName} />
+
+      <div className="mt-3 space-y-1.5">
+        <UseRow href={`/app/${workflowId}/playground`} label="Open in playground" />
+        <UseRow
+          label="Trigger on a schedule or webhook"
+          hint="Add a Trigger node"
+        />
+      </div>
     </div>
+  );
+}
+
+function CopyRow({ value }: { value: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <button
+      onClick={() => {
+        navigator.clipboard.writeText(value);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 1500);
+      }}
+      className="mt-1 flex w-full items-center justify-between gap-2 rounded-md border border-border bg-surface px-2.5 py-1.5 text-left transition-colors hover:border-border-strong"
+    >
+      <span className="truncate font-mono text-xs text-fg">{value}</span>
+      {copied ? (
+        <Check size={12} className="shrink-0 text-ok" />
+      ) : (
+        <Copy size={12} className="shrink-0 text-fg-muted" />
+      )}
+    </button>
+  );
+}
+
+function UseRow({
+  href,
+  label,
+  hint,
+}: {
+  href?: string;
+  label: string;
+  hint?: string;
+}) {
+  const content = (
+    <div className="flex items-center justify-between rounded-md px-2.5 py-1.5 text-xs transition-colors hover:bg-surface">
+      <span className="text-fg">{label}</span>
+      {hint ? (
+        <span className="text-[11px] text-fg-muted">{hint}</span>
+      ) : (
+        <ArrowRight size={12} className="text-fg-muted" />
+      )}
+    </div>
+  );
+  return href ? (
+    <a href={href} className="block">
+      {content}
+    </a>
+  ) : (
+    content
   );
 }
