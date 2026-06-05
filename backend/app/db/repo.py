@@ -6,7 +6,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any
 
-from sqlalchemy import insert, select, update
+from sqlalchemy import desc, insert, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.db.client import get_engine
@@ -156,6 +156,27 @@ async def get_run_graph(run_id: str) -> dict[str, Any] | None:
     graph, _ = migrate_graph(record["graph"], record.get("schema_version", 1))
     record["graph"] = graph
     return record
+
+
+async def list_runs(workflow_id: str, limit: int = 20) -> list[dict[str, Any]]:
+    stmt = (
+        select(
+            runs.c.id,
+            runs.c.status,
+            runs.c.input,
+            runs.c.output,
+            runs.c.error,
+            runs.c.started_at,
+            runs.c.finished_at,
+            runs.c.cost_usd,
+        )
+        .where(runs.c.workflow_id == uuid.UUID(workflow_id))
+        .order_by(desc(runs.c.started_at))
+        .limit(limit)
+    )
+    async with get_engine().connect() as conn:
+        rows = (await conn.execute(stmt)).mappings().all()
+    return [dict(r) for r in rows]
 
 
 async def has_event(run_id: str, event_type: str) -> bool:

@@ -65,6 +65,22 @@ async def get_run(run_id: str):
     }
 
 
+@router.get("/workflows/{workflow_id}/runs")
+async def list_runs(workflow_id: str):
+    rows = await repo.list_runs(workflow_id)
+    return [
+        {
+            "id": str(r["id"]),
+            "status": r["status"],
+            "output": r["output"],
+            "error": r["error"],
+            "started_at": r["started_at"].isoformat() if r["started_at"] else None,
+            "cost_usd": float(r["cost_usd"]) if r["cost_usd"] is not None else None,
+        }
+        for r in rows
+    ]
+
+
 @router.get("/workflows/{workflow_id}/failed-runs")
 async def list_failed(workflow_id: str):
     rows = await repo.list_failed_runs(workflow_id)
