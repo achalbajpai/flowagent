@@ -30,9 +30,9 @@ import { useUndoRedo } from "./use-undo-redo";
 import { useKeyboardShortcuts } from "./use-keyboard-shortcuts";
 import { layoutGraph } from "./auto-layout";
 import { zoomToNode } from "./zoom-to-node";
-import { defaultConfig } from "@/lib/workflow/registry";
+import { defaultConfig, NODE_SPECS } from "@/lib/workflow/registry";
 import type { NodeType } from "@/lib/workflow/types";
-import { useRunSocket } from "@/lib/ws/use-run-socket";
+import { useRunSocket, type RunError, type RunStatus } from "@/lib/ws/use-run-socket";
 
 interface Props {
   workflowId: string;
@@ -62,7 +62,7 @@ function CanvasInner({
   const runRef = useRef<(() => void) | null>(null);
 
   const { screenToFlowPosition, fitView, setCenter } = useReactFlow();
-  const { statuses, runStatus, startRun } = useRunSocket();
+  const { statuses, runStatus, runError, startRun } = useRunSocket();
 
   const nodesRef = useRef(nodes);
   const edgesRef = useRef(edges);
@@ -352,6 +352,7 @@ function CanvasInner({
           runRef.current = fn;
         }}
       />
+      <RunStatusBanner status={runStatus} error={runError} nodes={nodes} />
       <div className="flex flex-1 overflow-hidden">
         <Palette onAddNote={addNoteNode} onAutoLayout={applyAutoLayout} />
         <div
@@ -425,6 +426,43 @@ function CanvasInner({
       />
     </div>
   );
+}
+
+function RunStatusBanner({
+  status,
+  error,
+  nodes,
+}: {
+  status: RunStatus;
+  error: RunError | null;
+  nodes: Node[];
+}) {
+  if (status === "error" && error) {
+    const node = error.nodeId ? nodes.find((n) => n.id === error.nodeId) : null;
+    const label = node ? NODE_SPECS[node.type as NodeType]?.label : null;
+    return (
+      <div className="flex items-start gap-2 border-b border-err/40 bg-err/10 px-4 py-2 text-sm text-err">
+        <span className="font-medium">{label ? `${label} node failed` : "Run failed"}</span>
+        <span className="text-err/80">{error.message}</span>
+      </div>
+    );
+  }
+  if (status === "paused") {
+    return (
+      <div className="border-b border-run/40 bg-run/10 px-4 py-2 text-sm text-fg">
+        Waiting for approval. Check the approver email for the approve link, or the backend log
+        if no email key is set, then click it to resume.
+      </div>
+    );
+  }
+  if (status === "done") {
+    return (
+      <div className="border-b border-ok/40 bg-ok/10 px-4 py-2 text-sm text-ok">
+        Run finished.
+      </div>
+    );
+  }
+  return null;
 }
 
 export function Canvas(props: Props) {

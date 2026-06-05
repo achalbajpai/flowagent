@@ -201,7 +201,9 @@ export async function generateWorkflow(description: string) {
   });
   const { graph } = await res.json();
   const parsed = workflowGraphSchema.safeParse(graph);
-  if (!parsed.success) throw new Error("Could not generate a valid workflow");
+  if (!parsed.success || parsed.data.nodes.length === 0) {
+    throw new Error("Could not generate a workflow. Try rephrasing, or build it manually.");
+  }
 
   const workspaceId = await personalWorkspace(user.id);
   const [row] = await db

@@ -22,9 +22,15 @@ function isTerminal(status: RunStatus): boolean {
   return status === "done" || status === "error";
 }
 
+export interface RunError {
+  message: string;
+  nodeId?: string;
+}
+
 export function useRunSocket() {
   const [statuses, setStatuses] = useState<Record<string, NodeStatus>>({});
   const [runStatus, setRunStatus] = useState<RunStatus>("idle");
+  const [runError, setRunError] = useState<RunError | null>(null);
   const [runId, setRunId] = useState<string | null>(null);
 
   const socketRef = useRef<WebSocket | null>(null);
@@ -44,7 +50,15 @@ export function useRunSocket() {
       if (event.type === "run_status") {
         const status = (event.payload?.status as RunStatus) ?? "running";
         setRunStatusTracked(status);
+        if (status === "error") {
+          const message = (event.payload?.error as string) ?? "The run failed.";
+          setRunError({ message });
+        }
         return;
+      }
+      if (event.type === "node_error") {
+        const message = (event.payload?.error as string) ?? "Node failed.";
+        setRunError({ message, nodeId: event.nodeId });
       }
       const next: NodeStatus | null =
         event.type === "node_start"
@@ -128,12 +142,22 @@ export function useRunSocket() {
       reconnectAttemptsRef.current = 0;
       lastEventIdRef.current = null;
       setStatuses({});
+      setRunError(null);
       setRunStatusTracked("running");
       const res = await fetch(`${API_URL}/run/${workflowId}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ input }),
       });
+      if (!res.ok) {
+        const detail =
+          res.status === 429
+            ? "Monthly budget exceeded for this workspace."
+            : `Could not start the run (${res.status}).`;
+        setRunStatusTracked("error");
+        setRunError({ message: detail });
+        return null;
+      }
       const data = await res.json();
       setRunId(data.run_id);
       connect(data.run_id);
@@ -151,5 +175,5 @@ export function useRunSocket() {
     [clearReconnectTimer],
   );
 
-  return { statuses, runStatus, runId, startRun };
+  return { statuses, runStatus, runError, runId, startRun };
 }

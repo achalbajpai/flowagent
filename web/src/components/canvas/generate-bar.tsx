@@ -30,9 +30,14 @@ export function GenerateBar() {
   }
 
   function onTemplate(slug: string) {
+    setError(null);
     startTransition(async () => {
-      const id = await createFromTemplate(slug);
-      router.push(`/app/${id}`);
+      try {
+        const id = await createFromTemplate(slug);
+        router.push(`/app/${id}`);
+      } catch {
+        setError("Could not create from this template. Please try again.");
+      }
     });
   }
 
