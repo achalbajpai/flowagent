@@ -72,7 +72,8 @@ function CanvasInner({
   const mountedRef = useRef(false);
 
   const { screenToFlowPosition, fitView, setCenter } = useReactFlow();
-  const { statuses, runStatus, runError, outputs, startRun } = useRunSocket();
+  const { statuses, runStatus, runError, runDegraded, outputs, startRun } =
+    useRunSocket();
 
   const nodesRef = useRef(nodes);
   const edgesRef = useRef(edges);
@@ -381,7 +382,12 @@ function CanvasInner({
           runRef.current = fn;
         }}
       />
-      <RunStatusBanner status={runStatus} error={runError} nodes={nodes} />
+      <RunStatusBanner
+        status={runStatus}
+        error={runError}
+        degraded={runDegraded}
+        nodes={nodes}
+      />
       <div className="flex flex-1 overflow-hidden">
         <Palette onAddNote={addNoteNode} onAutoLayout={applyAutoLayout} />
         <div
@@ -492,10 +498,12 @@ function CanvasInner({
 function RunStatusBanner({
   status,
   error,
+  degraded,
   nodes,
 }: {
   status: RunStatus;
   error: RunError | null;
+  degraded: boolean;
   nodes: Node[];
 }) {
   if (status === "error" && error) {
@@ -513,6 +521,14 @@ function RunStatusBanner({
       <div className="border-b border-run/40 bg-run/10 px-4 py-2 text-sm text-fg">
         Waiting for approval. Check the approver email for the approve link, or the backend log
         if no email key is set, then click it to resume.
+      </div>
+    );
+  }
+  if (status === "done" && degraded) {
+    return (
+      <div className="border-b border-accent/40 bg-accent-tint/40 px-4 py-2 text-sm text-fg">
+        <span className="font-medium text-accent">Finished with warnings.</span>{" "}
+        Some nodes returned errors, see the output panel.
       </div>
     );
   }

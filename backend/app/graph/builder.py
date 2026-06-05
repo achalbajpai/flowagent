@@ -63,10 +63,24 @@ def _wrap_handler(node: dict[str, Any], run_id: str):
     return run
 
 
+_DEGRADED_MARKERS = ("[error]", "[search", "[llm unavailable", "unavailable", "circuit open")
+
+
+def _looks_degraded(value: Any) -> bool:
+    text = ""
+    if isinstance(value, str):
+        text = value
+    elif isinstance(value, dict):
+        text = str(value.get("text", ""))
+    text = text.lower()
+    return any(marker in text for marker in _DEGRADED_MARKERS)
+
+
 def _summarize(update: dict[str, Any]) -> dict[str, Any]:
     vars_update = update.get("vars", {})
     preview = {k: str(v)[:200] for k, v in vars_update.items()}
-    return {"vars": preview, "branch": update.get("branch")}
+    degraded = any(_looks_degraded(v) for v in vars_update.values())
+    return {"vars": preview, "branch": update.get("branch"), "degraded": degraded}
 
 
 async def _emit(

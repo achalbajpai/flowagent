@@ -7,7 +7,13 @@ import { Kicker } from "@/components/brand/kicker";
 import { cn } from "@/lib/utils";
 import { COLOR_LABELS, colorToken } from "./colors";
 
-export type NodeStatus = "idle" | "pending" | "running" | "done" | "error";
+export type NodeStatus =
+  | "idle"
+  | "pending"
+  | "running"
+  | "done"
+  | "warning"
+  | "error";
 
 const STATUS_RING: Record<NodeStatus, string> = {
   idle: "ring-border",
@@ -15,6 +21,8 @@ const STATUS_RING: Record<NodeStatus, string> = {
   running:
     "ring-run scale-[1.02] shadow-[0_0_18px_-2px_color-mix(in_oklch,var(--color-run)_55%,transparent)]",
   done: "ring-ok",
+  warning:
+    "ring-accent shadow-[0_0_18px_-2px_color-mix(in_oklch,var(--color-accent)_50%,transparent)]",
   error:
     "ring-err shadow-[0_0_18px_-2px_color-mix(in_oklch,var(--color-err)_50%,transparent)]",
 };

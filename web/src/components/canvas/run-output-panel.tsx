@@ -80,21 +80,40 @@ function StatusPill({ status }: { status: Status }) {
   return <span className={`text-xs font-medium ${cls}`}>{label}</span>;
 }
 
+function isErrorValue(value: unknown): boolean {
+  const text =
+    typeof value === "string"
+      ? value
+      : value
+        ? JSON.stringify(value)
+        : "";
+  return /\[error\]|unavailable|circuit open|authentication_error/i.test(text);
+}
+
 function OutputEntry({ name, value }: { name: string; value: unknown }) {
   const [open, setOpen] = useState(true);
+  const isError = isErrorValue(value);
 
   return (
-    <div className="rounded-md border border-border bg-bg">
+    <div
+      className={`rounded-md border ${isError ? "border-err/30 bg-err/5" : "border-border bg-bg"}`}
+    >
       <button
         type="button"
         onClick={() => setOpen((prev) => !prev)}
         className="flex w-full items-center justify-between px-3 py-2 text-left"
       >
-        <span className="font-mono text-xs text-accent">{name}</span>
+        <span className={`font-mono text-xs ${isError ? "text-err" : "text-accent"}`}>
+          {name}
+        </span>
         <span className="text-xs text-fg-muted">{open ? "−" : "+"}</span>
       </button>
       {open && (
-        <pre className="overflow-x-auto whitespace-pre-wrap break-words border-t border-border px-3 py-2 font-mono text-xs tabular-nums text-fg">
+        <pre
+          className={`overflow-x-auto whitespace-pre-wrap break-words border-t px-3 py-2 font-mono text-xs tabular-nums ${
+            isError ? "border-err/20 text-err/90" : "border-border text-fg"
+          }`}
+        >
           {format(value)}
         </pre>
       )}
