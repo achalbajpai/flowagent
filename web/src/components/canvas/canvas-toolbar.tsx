@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
-import { ArrowLeft, History, Play } from "lucide-react";
+import { ArrowLeft, Check, History, Play, Upload } from "lucide-react";
 import type { Node, Edge } from "@xyflow/react";
 import { saveWorkflow } from "@/lib/workflow/actions";
 import type { RunStatus } from "@/lib/ws/use-run-socket";
@@ -17,8 +17,11 @@ interface Props {
   getGraph: () => { nodes: Node[]; edges: Edge[] };
   runStatus: RunStatus;
   dirty?: boolean;
+  published?: boolean;
+  unpublishedChanges?: boolean;
   onSaved?: () => void;
   onToggleHistory?: () => void;
+  onPublish?: () => void;
   onRun: (input: string) => void;
   registerRun?: (run: () => void) => void;
 }
@@ -30,8 +33,11 @@ export function CanvasToolbar({
   getGraph,
   runStatus,
   dirty,
+  published,
+  unpublishedChanges,
   onSaved,
   onToggleHistory,
+  onPublish,
   onRun,
   registerRun,
 }: Props) {
@@ -123,6 +129,34 @@ export function CanvasToolbar({
         )}
         {pending ? "Saving…" : "Save"}
       </Button>
+      {published && !unpublishedChanges ? (
+        <Link
+          href={`/app/${workflowId}/playground`}
+          className="flex items-center gap-1.5 rounded-md border border-ok/30 px-2.5 py-1.5 text-sm text-ok transition-colors hover:bg-ok/10"
+          title="Published and up to date. Open the playground to test it."
+        >
+          <Check size={14} />
+          Published
+        </Link>
+      ) : (
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={onPublish}
+          title={
+            published
+              ? "You have changes that are not published yet"
+              : "Publish this workflow"
+          }
+        >
+          {published && unpublishedChanges ? (
+            <span className="h-1.5 w-1.5 rounded-full bg-accent" />
+          ) : (
+            <Upload size={14} />
+          )}
+          {published ? "Publish update" : "Publish"}
+        </Button>
+      )}
       <Input
         value={input}
         onChange={(e) => setInput(e.target.value)}

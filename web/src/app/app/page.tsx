@@ -1,6 +1,7 @@
 export const dynamic = "force-dynamic";
 
 import Link from "next/link";
+import { FlaskConical } from "lucide-react";
 import { listWorkflows } from "@/lib/workflow/actions";
 import { requireUser } from "@/lib/session";
 import { Kicker } from "@/components/brand/kicker";
@@ -20,6 +21,14 @@ export default async function AppPage() {
       <header className="flex items-center justify-between">
         <Kicker>Workflows</Kicker>
         <div className="flex items-center gap-2">
+          <Link
+            href="/playground"
+            className="flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-sm text-fg-muted transition-colors hover:border-border-strong hover:text-fg"
+          >
+            <FlaskConical size={14} />
+            Playground
+          </Link>
+          <div className="mx-1 h-5 w-px bg-border" />
           <span className="text-sm text-fg-muted">{user.email}</span>
           <ThemeToggle />
           <SignOutButton />

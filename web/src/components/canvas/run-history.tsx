@@ -1,9 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { X } from "lucide-react";
 import { listRuns, type RunSummary } from "@/lib/workflow/actions";
-import { Kicker } from "@/components/brand/kicker";
 
 const STATUS_COLOR: Record<string, string> = {
   done: "text-ok",
@@ -12,48 +10,29 @@ const STATUS_COLOR: Record<string, string> = {
   paused: "text-run",
 };
 
-export function RunHistory({
-  workflowId,
-  open,
-  onClose,
-}: {
-  workflowId: string;
-  open: boolean;
-  onClose: () => void;
-}) {
+export function RunHistory({ workflowId }: { workflowId: string }) {
   const [runs, setRuns] = useState<RunSummary[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!open) return;
     setLoading(true);
     listRuns(workflowId)
       .then(setRuns)
       .finally(() => setLoading(false));
-  }, [open, workflowId]);
-
-  if (!open) return null;
+  }, [workflowId]);
 
   return (
-    <aside className="flex w-80 shrink-0 flex-col border-l border-border bg-surface">
-      <div className="flex items-center justify-between border-b border-border p-4">
-        <Kicker>Run history</Kicker>
-        <button onClick={onClose} className="text-fg-muted hover:text-fg" aria-label="Close">
-          <X size={16} />
-        </button>
-      </div>
-      <div className="flex-1 space-y-2 overflow-y-auto p-4">
-        {loading ? (
-          <p className="text-sm text-fg-muted">Loading…</p>
-        ) : runs.length === 0 ? (
-          <p className="text-sm text-fg-muted">
-            No runs yet. Hit Run to execute this workflow.
-          </p>
-        ) : (
-          runs.map((run) => <RunRow key={run.id} run={run} />)
-        )}
-      </div>
-    </aside>
+    <div className="space-y-2 p-4">
+      {loading ? (
+        <p className="text-sm text-fg-muted">Loading…</p>
+      ) : runs.length === 0 ? (
+        <p className="text-sm text-fg-muted">
+          No runs yet. Hit Run to execute this workflow.
+        </p>
+      ) : (
+        runs.map((run) => <RunRow key={run.id} run={run} />)
+      )}
+    </div>
   );
 }
 

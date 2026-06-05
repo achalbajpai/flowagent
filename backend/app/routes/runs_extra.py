@@ -15,7 +15,6 @@ from app.settings import get_settings
 log = get_logger("flowagent.routes.runs_extra")
 router = APIRouter()
 
-SUMMARY_MODEL = "anthropic/claude-haiku-4-5"
 
 
 def _event_line(event: dict[str, Any]) -> str:
@@ -54,9 +53,9 @@ async def run_summary(run_id: str):
         raise HTTPException(404, "Run not found")
     events = await repo.list_events(run_id)
 
-    settings = get_settings()
+    llm = get_settings().llm
     fallback = _basic_summary(run, events)
-    if not settings.anthropic_api_key:
+    if not llm.enabled:
         return {"run_id": run_id, "summary": fallback}
 
     prompt = (
@@ -71,8 +70,8 @@ async def run_summary(run_id: str):
 
     try:
         response = await litellm.acompletion(
-            model=SUMMARY_MODEL,
-            api_key=settings.anthropic_api_key,
+            model=llm.fallback_model,
+            api_key=llm.api_key,
             messages=[{"role": "user", "content": prompt}],
             temperature=0.2,
             max_tokens=512,

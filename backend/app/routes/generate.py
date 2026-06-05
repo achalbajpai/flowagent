@@ -15,8 +15,6 @@ from app.settings import get_settings
 log = get_logger("flowagent.routes.generate")
 router = APIRouter()
 
-MODEL = "anthropic/claude-sonnet-4-6"
-
 _SYSTEM = """You design FlowAgent workflow graphs. Output ONLY valid JSON with this shape:
 {"nodes":[{"id":"n1","type":"<type>","position":{"x":0,"y":0},"data":{"config":{...}}}],"edges":[{"id":"e1","source":"n1","target":"n2"}]}
 Available node types: %s.
@@ -30,14 +28,14 @@ class GenerateRequest(BaseModel):
 
 @router.post("/generate")
 async def generate(body: GenerateRequest):
-    settings = get_settings()
-    if not settings.anthropic_api_key:
+    llm = get_settings().llm
+    if not llm.enabled:
         return {"graph": {"nodes": [], "edges": []}, "error": "no_api_key"}
 
     try:
         response = await litellm.acompletion(
-            model=MODEL,
-            api_key=settings.anthropic_api_key,
+            model=llm.model,
+            api_key=llm.api_key,
             messages=[
                 {"role": "system", "content": _SYSTEM},
                 {"role": "user", "content": body.description},

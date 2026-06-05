@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowLeft, Play, Copy, Check, AlertTriangle, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { isErrorValue } from "@/components/canvas/ui";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
@@ -14,24 +15,50 @@ type RunState =
   | { phase: "error"; message: string }
   | { phase: "done"; vars: Record<string, unknown>; status: string };
 
-function isErrorValue(value: unknown): boolean {
-  const text =
-    typeof value === "string"
-      ? value
-      : typeof value === "object" && value
-        ? JSON.stringify(value)
-        : "";
-  return /\[error\]|unavailable|circuit open|authentication_error/i.test(text);
-}
-
 export function Playground({
   workflowId,
   name,
   toolName,
+  usesInput = true,
 }: {
   workflowId: string;
   name: string;
   toolName: string;
+  usesInput?: boolean;
+}) {
+  return (
+    <div>
+      <Link
+        href={`/app/${workflowId}`}
+        className="inline-flex items-center gap-1.5 text-sm text-fg-muted transition-colors hover:text-fg"
+      >
+        <ArrowLeft size={14} /> Back to canvas
+      </Link>
+      <p className="mt-8 text-xs font-medium uppercase tracking-wider text-accent">
+        MCP Playground
+      </p>
+      <h1 className="mt-1.5 text-3xl font-semibold tracking-tight">{name}</h1>
+      <div className="mt-6">
+        <PlaygroundRunner
+          workflowId={workflowId}
+          name={name}
+          toolName={toolName}
+          usesInput={usesInput}
+        />
+      </div>
+    </div>
+  );
+}
+
+export function PlaygroundRunner({
+  workflowId,
+  toolName,
+  usesInput = true,
+}: {
+  workflowId: string;
+  name: string;
+  toolName: string;
+  usesInput?: boolean;
 }) {
   const [input, setInput] = useState("");
   const [state, setState] = useState<RunState>({ phase: "idle" });
@@ -78,32 +105,15 @@ export function Playground({
 
   return (
     <div>
-      <Link
-        href={`/app/${workflowId}`}
-        className="inline-flex items-center gap-1.5 text-sm text-fg-muted transition-colors hover:text-fg"
+      <button
+        onClick={copyToolName}
+        className="inline-flex items-center gap-2 rounded-md border border-border bg-surface px-2.5 py-1 font-mono text-xs text-fg-muted transition-colors hover:border-border-strong hover:text-fg"
       >
-        <ArrowLeft size={14} /> Back to canvas
-      </Link>
+        {toolName}
+        {copied ? <Check size={12} className="text-ok" /> : <Copy size={12} />}
+      </button>
 
-      <div className="mt-8">
-        <p className="text-xs font-medium uppercase tracking-wider text-accent">
-          MCP Playground
-        </p>
-        <h1 className="mt-1.5 text-3xl font-semibold tracking-tight">{name}</h1>
-        <button
-          onClick={copyToolName}
-          className="mt-2 inline-flex items-center gap-2 rounded-md border border-border bg-surface px-2.5 py-1 font-mono text-xs text-fg-muted transition-colors hover:border-border-strong hover:text-fg"
-        >
-          {toolName}
-          {copied ? (
-            <Check size={12} className="text-ok" />
-          ) : (
-            <Copy size={12} />
-          )}
-        </button>
-      </div>
-
-      <div className="mt-8 rounded-xl border border-border bg-surface p-5">
+      <div className="mt-4 rounded-xl border border-border bg-surface p-5">
         <label className="block">
           <span className="mb-1.5 block text-xs font-medium text-fg-muted">Input</span>
           <Input
@@ -113,11 +123,15 @@ export function Playground({
             placeholder="Passed to the workflow as {{input}}"
           />
         </label>
-        <Button
-          className="mt-4"
-          onClick={run}
-          disabled={state.phase === "running"}
-        >
+        {!usesInput && (
+          <p className="mt-2 flex items-start gap-1.5 text-[11px] text-fg-muted">
+            <AlertTriangle size={12} className="mt-0.5 shrink-0 text-accent" />
+            This workflow doesn&apos;t reference{" "}
+            <code className="font-mono text-accent">{"{{input}}"}</code>, so your text
+            won&apos;t change the result.
+          </p>
+        )}
+        <Button className="mt-4" onClick={run} disabled={state.phase === "running"}>
           <Play size={14} />
           {state.phase === "running" ? "Running…" : "Run tool"}
         </Button>

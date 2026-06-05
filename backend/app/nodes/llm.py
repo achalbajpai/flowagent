@@ -14,20 +14,17 @@ from app.settings import get_settings
 
 log = get_logger("flowagent.node.llm")
 
-MODEL = "anthropic/claude-sonnet-4-6"
-FALLBACK_MODEL = "anthropic/claude-haiku-4-5"
-
 
 async def handle(state: GraphState, config: dict[str, Any]) -> dict[str, Any]:
-    settings = get_settings()
+    llm = get_settings().llm
     prompt = resolve(config.get("promptTemplate", "{{input}}"), state)
 
-    if not settings.anthropic_api_key:
+    if not llm.enabled:
         log.warning("llm.no_api_key")
         return write_output(config, f"[mock LLM response to: {prompt[:80]}]")
 
-    model = config.get("model", MODEL)
-    fallback = config.get("fallbackModel", FALLBACK_MODEL)
+    model = config.get("model") or llm.model
+    fallback = config.get("fallbackModel") or llm.fallback_model
     messages = [
         {"role": "system", "content": config.get("systemPrompt", "")},
         {"role": "user", "content": prompt},
@@ -36,7 +33,7 @@ async def handle(state: GraphState, config: dict[str, Any]) -> dict[str, Any]:
     try:
         response = await litellm.acompletion(
             model=model,
-            api_key=settings.anthropic_api_key,
+            api_key=llm.api_key,
             messages=messages,
             temperature=config.get("temperature", 0.7),
             max_tokens=config.get("maxTokens", 1024),

@@ -1,6 +1,6 @@
 "use server";
 
-import { eq, and, or, desc, inArray } from "drizzle-orm";
+import { eq, and, or, desc, inArray, isNotNull } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { requireUser } from "@/lib/session";
 import {
@@ -42,6 +42,29 @@ export async function listWorkflows() {
       ),
     )
     .orderBy(desc(schema.workflows.updatedAt));
+}
+
+export async function listPublishedWorkflows() {
+  const user = await requireUser();
+  const rows = await db
+    .select({
+      id: schema.workflows.id,
+      name: schema.workflows.name,
+      slug: schema.workflows.slug,
+      publishedGraph: schema.workflows.publishedGraph,
+    })
+    .from(schema.workflows)
+    .where(
+      and(
+        eq(schema.workflows.userId, user.id),
+        isNotNull(schema.workflows.publishedAt),
+      ),
+    )
+    .orderBy(desc(schema.workflows.updatedAt));
+  return rows.map(({ publishedGraph, ...rest }) => ({
+    ...rest,
+    usesInput: /\{\{\s*input\s*\}\}/.test(JSON.stringify(publishedGraph)),
+  }));
 }
 
 async function uniqueSlug(userId: string, base: string): Promise<string> {

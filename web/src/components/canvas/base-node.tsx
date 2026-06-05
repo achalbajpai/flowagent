@@ -32,6 +32,8 @@ export function BaseNode({
   selected,
   status = "idle",
   summary,
+  needsSetup,
+  outputVar,
   disabled,
   colorLabel,
 }: {
@@ -39,12 +41,15 @@ export function BaseNode({
   selected?: boolean;
   status?: NodeStatus;
   summary?: string;
+  needsSetup?: boolean;
+  outputVar?: string;
   disabled?: boolean;
   colorLabel?: string;
 }) {
   const spec = NODE_SPECS[type];
   const Icon = spec.icon;
   const labelColor = colorToken(COLOR_LABELS, colorLabel);
+  const showSetup = needsSetup && status === "idle";
 
   return (
     <div
@@ -52,6 +57,7 @@ export function BaseNode({
       className={cn(
         "relative w-56 overflow-hidden rounded-md border border-border bg-surface ring-2 transition-all duration-300",
         STATUS_RING[status],
+        showSetup && "ring-accent/40",
         selected && "border-accent",
         disabled && "opacity-50 grayscale",
       )}
@@ -70,12 +76,25 @@ export function BaseNode({
           <Icon size={14} />
         </span>
         <Kicker>{spec.label}</Kicker>
+        {showSetup && (
+          <span
+            className="ml-auto h-1.5 w-1.5 rounded-full bg-accent"
+            title="Needs configuration"
+          />
+        )}
       </div>
 
-      <div className="px-3 py-2.5">
-        <p className="truncate text-xs text-fg-muted">
-          {summary || spec.description}
-        </p>
+      <div className="space-y-1.5 px-3 py-2.5">
+        {showSetup ? (
+          <p className="text-xs text-accent">Click to configure</p>
+        ) : (
+          <p className="truncate font-mono text-xs text-fg-muted">{summary}</p>
+        )}
+        {outputVar && (
+          <p className="text-[10px] text-fg-muted/70">
+            outputs <span className="font-mono text-accent">{outputVar}</span>
+          </p>
+        )}
       </div>
 
       {spec.outputs.map((out, i) => (

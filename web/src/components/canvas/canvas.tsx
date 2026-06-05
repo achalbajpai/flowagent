@@ -24,7 +24,10 @@ import { Palette } from "./palette";
 import { ConfigSidebar } from "./config-sidebar";
 import { RunOutputPanel } from "./run-output-panel";
 import { RunHistory } from "./run-history";
+import { RightSidebar, type SidebarTab } from "./right-sidebar";
+import { isErrorValue } from "./ui";
 import { OnboardingChecklist } from "./onboarding-checklist";
+import { PublishDialog } from "./publish-dialog";
 import { CanvasToolbar } from "./canvas-toolbar";
 import { CommandPalette, type CommandActions } from "./command-palette";
 import { ContextMenu, type ContextMenuState } from "./context-menu";
@@ -43,6 +46,8 @@ interface Props {
   initialName: string;
   initialDescription: string;
   initialPublished: boolean;
+  initialUnpublishedChanges: boolean;
+  initialHasRuns: boolean;
   initialNodes: Node[];
   initialEdges: Edge[];
 }
@@ -55,6 +60,8 @@ function CanvasInner({
   initialName,
   initialDescription,
   initialPublished,
+  initialUnpublishedChanges,
+  initialHasRuns,
   initialNodes,
   initialEdges,
 }: Props) {
@@ -65,11 +72,15 @@ function CanvasInner({
   const [searchOpen, setSearchOpen] = useState(false);
   const [menu, setMenu] = useState<ContextMenuState | null>(null);
   const [dirty, setDirty] = useState(false);
-  const [historyOpen, setHistoryOpen] = useState(false);
+  const [unpublishedChanges, setUnpublishedChanges] = useState(
+    initialUnpublishedChanges,
+  );
+  const [sidebarTab, setSidebarTab] = useState<SidebarTab>("inspector");
+  const [published, setPublished] = useState(initialPublished);
+  const [publishOpen, setPublishOpen] = useState(false);
   const wrapper = useRef<HTMLDivElement>(null);
   const clipboard = useRef<Node[]>([]);
   const runRef = useRef<(() => void) | null>(null);
-  const mountedRef = useRef(false);
 
   const { screenToFlowPosition, fitView, setCenter } = useReactFlow();
   const { statuses, runStatus, runError, runDegraded, outputs, startRun } =
@@ -77,13 +88,13 @@ function CanvasInner({
 
   const nodesRef = useRef(nodes);
   const edgesRef = useRef(edges);
+  const baselineRef = useRef(serializeGraph(initialNodes, initialEdges));
   useEffect(() => {
     nodesRef.current = nodes;
     edgesRef.current = edges;
-    if (mountedRef.current) {
+    if (serializeGraph(nodes, edges) !== baselineRef.current) {
       setDirty(true);
-    } else {
-      mountedRef.current = true;
+      setUnpublishedChanges(true);
     }
   }, [nodes, edges]);
 
@@ -376,8 +387,14 @@ function CanvasInner({
         runStatus={runStatus}
         dirty={dirty}
         onSaved={() => setDirty(false)}
-        onToggleHistory={() => setHistoryOpen((v) => !v)}
-        onRun={(input) => startRun(workflowId, input)}
+        published={published}
+        unpublishedChanges={unpublishedChanges}
+        onToggleHistory={() => setSidebarTab("history")}
+        onPublish={() => setPublishOpen(true)}
+        onRun={(input) => {
+          setSidebarTab("output");
+          startRun(workflowId, input);
+        }}
         registerRun={(fn) => {
           runRef.current = fn;
         }}
@@ -385,7 +402,7 @@ function CanvasInner({
       <RunStatusBanner
         status={runStatus}
         error={runError}
-        degraded={runDegraded}
+        degraded={runDegraded || Object.values(outputs).some(isErrorValue)}
         nodes={nodes}
       />
       <div className="flex flex-1 overflow-hidden">
@@ -405,7 +422,10 @@ function CanvasInner({
             onNodesChange={onNodesChange}
             onEdgesChange={onEdgesChange}
             onConnect={onConnect}
-            onNodeClick={(_, node) => setSelectedId(node.id)}
+            onNodeClick={(_, node) => {
+              setSelectedId(node.id);
+              setSidebarTab("inspector");
+            }}
             onPaneClick={() => setSelectedId(null)}
             onNodeDragStart={() => takeSnapshot()}
             onNodeContextMenu={onNodeContextMenu}
@@ -435,8 +455,8 @@ function CanvasInner({
           )}
           <OnboardingChecklist
             hasNode={nodes.length > 0}
-            hasEdge={edges.length > 0}
-            hasRun={runStatus !== "idle"}
+            hasRun={initialHasRuns || runStatus !== "idle"}
+            published={published}
           />
           <NodeSearch
             open={searchOpen}
@@ -445,29 +465,42 @@ function CanvasInner({
             onPick={focusNode}
           />
         </div>
-        {historyOpen ? (
-          <RunHistory
-            workflowId={workflowId}
-            open={historyOpen}
-            onClose={() => setHistoryOpen(false)}
-          />
-        ) : runStatus !== "idle" ? (
-          <RunOutputPanel
-            vars={outputs}
-            status={runStatus}
-            error={runError?.message ?? null}
-            workflowId={workflowId}
-            slug={slug}
-            initialPublished={initialPublished}
-          />
-        ) : (
-          <ConfigSidebar
-            node={inspectorNode}
-            onChange={updateConfig}
-            onDelete={deleteNode}
-          />
-        )}
+        <RightSidebar
+          tab={sidebarTab}
+          onTabChange={setSidebarTab}
+          runPhase={runStatus}
+          hasSelection={!!inspectorNode}
+        >
+          {sidebarTab === "inspector" && (
+            <ConfigSidebar
+              node={inspectorNode}
+              onChange={updateConfig}
+              onDelete={deleteNode}
+            />
+          )}
+          {sidebarTab === "output" && (
+            <RunOutputPanel
+              vars={outputs}
+              status={runStatus}
+              error={runError?.message ?? null}
+            />
+          )}
+          {sidebarTab === "history" && <RunHistory workflowId={workflowId} />}
+        </RightSidebar>
       </div>
+
+      {publishOpen && (
+        <PublishDialog
+          workflowId={workflowId}
+          slug={slug}
+          published={published}
+          onClose={() => setPublishOpen(false)}
+          onPublished={() => {
+            setPublished(true);
+            setUnpublishedChanges(false);
+          }}
+        />
+      )}
 
       <CommandPalette
         open={commandOpen}
@@ -493,6 +526,27 @@ function CanvasInner({
       />
     </div>
   );
+}
+
+function serializeGraph(nodes: Node[], edges: Edge[]): string {
+  const n = nodes
+    .map((node) => ({
+      id: node.id,
+      type: node.type,
+      config: (node.data as { config?: unknown })?.config ?? null,
+      disabled: (node.data as { disabled?: boolean })?.disabled ?? false,
+      colorLabel: (node.data as { colorLabel?: string })?.colorLabel ?? null,
+      text: (node.data as { text?: string })?.text ?? null,
+    }))
+    .sort((a, b) => a.id.localeCompare(b.id));
+  const e = edges
+    .map((edge) => ({
+      source: edge.source,
+      target: edge.target,
+      sourceHandle: edge.sourceHandle ?? null,
+    }))
+    .sort((a, b) => `${a.source}${a.target}`.localeCompare(`${b.source}${b.target}`));
+  return JSON.stringify({ nodes: n, edges: e });
 }
 
 function RunStatusBanner({

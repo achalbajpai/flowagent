@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from "react";
 import type { Node } from "@xyflow/react";
 import { NODE_SPECS } from "@/lib/workflow/registry";
 import type { NodeType } from "@/lib/workflow/types";
-import { Kicker } from "@/components/brand/kicker";
 import { Input } from "@/components/ui/input";
 import type { FlowNodeData } from "./node-types";
 
@@ -31,10 +30,9 @@ export function ConfigSidebar({ node, onChange, onDelete }: Props) {
 
   if (!node) {
     return (
-      <aside className="w-72 shrink-0 border-l border-border bg-surface p-4">
-        <Kicker>Inspector</Kicker>
-        <p className="mt-3 text-sm text-fg-muted">Select a node to configure.</p>
-      </aside>
+      <div className="p-4">
+        <p className="text-sm text-fg-muted">Select a node to configure it.</p>
+      </div>
     );
   }
 
@@ -55,13 +53,16 @@ export function ConfigSidebar({ node, onChange, onDelete }: Props) {
   }
 
   return (
-    <aside className="flex w-72 shrink-0 flex-col border-l border-border bg-surface">
-      <div className="flex items-center justify-between border-b border-border p-4">
-        <Kicker>{spec.label}</Kicker>
+    <div className="flex h-full flex-col">
+      <div className="flex items-center gap-2 border-b border-border px-4 py-3">
+        <span className="flex h-6 w-6 items-center justify-center rounded bg-accent-tint text-accent">
+          <spec.icon size={14} />
+        </span>
+        <span className="text-sm font-medium text-fg">{spec.label}</span>
       </div>
 
       <div className="flex-1 space-y-4 overflow-y-auto p-4">
-        <p className="rounded-md border border-border bg-bg px-3 py-2 text-xs text-fg-muted">
+        <p className="rounded-md border border-border bg-bg px-3 py-2 text-xs leading-relaxed text-fg-muted">
           Reference upstream data with{" "}
           <code className="font-mono text-accent">{"{{input}}"}</code> or{" "}
           <code className="font-mono text-accent">{"{{outputVar}}"}</code>.
@@ -116,6 +117,6 @@ export function ConfigSidebar({ node, onChange, onDelete }: Props) {
           Delete node
         </button>
       </div>
-    </aside>
+    </div>
   );
 }

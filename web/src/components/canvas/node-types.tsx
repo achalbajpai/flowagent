@@ -28,6 +28,17 @@ const SUMMARY_FIELDS: Partial<Record<NodeType, string[]>> = {
   transform: ["template"],
 };
 
+const REQUIRED_FIELD: Partial<Record<NodeType, string>> = {
+  llm: "promptTemplate",
+  search: "queryTemplate",
+  code: "code",
+  http: "urlTemplate",
+  email: "to",
+  condition: "expression",
+  subworkflow: "workflowSlug",
+  transform: "template",
+};
+
 function summarize(type: NodeType, config: Record<string, unknown>): string {
   const keys = SUMMARY_FIELDS[type] ?? [NODE_SPECS[type].fields[0]?.key];
   for (const key of keys) {
@@ -35,6 +46,13 @@ function summarize(type: NodeType, config: Record<string, unknown>): string {
     if (typeof value === "string" && value.trim()) return value;
   }
   return NODE_SPECS[type].description;
+}
+
+function needsSetup(type: NodeType, config: Record<string, unknown>): boolean {
+  const key = REQUIRED_FIELD[type];
+  if (!key) return false;
+  const value = config[key];
+  return typeof value !== "string" || value.trim() === "";
 }
 
 function makeNodeComponent(type: NodeType) {
@@ -46,6 +64,12 @@ function makeNodeComponent(type: NodeType) {
         selected={selected}
         status={nodeData.status}
         summary={summarize(type, nodeData.config)}
+        needsSetup={needsSetup(type, nodeData.config)}
+        outputVar={
+          typeof nodeData.config.outputVar === "string"
+            ? nodeData.config.outputVar
+            : undefined
+        }
         disabled={nodeData.disabled}
         colorLabel={nodeData.colorLabel}
       />

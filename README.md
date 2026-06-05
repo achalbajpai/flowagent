@@ -46,10 +46,11 @@ the web app writes workflows to postgres. the backend reads them, builds the gra
 - **credentials**: an encrypted (aes-256-gcm) store; reference secrets as `{{credentials.slug}}` without putting them in the graph. oauth connect for google, github, and slack.
 - **teams**: workspaces with owner/admin/editor/viewer roles, per-workflow permissions, and comments.
 - **reliability**: per-node retry, dead-letter queue, idempotency keys, result caching.
-- **observability**: per-run cost rollup, an analytics dashboard, and monthly budget caps that block a run when exceeded.
-- **mcp**: a tool description sanitizer, usage analytics, a health resource, batch mode, and a playground to test a tool without claude desktop.
-- **canvas**: keyboard shortcuts, a command palette (cmd+k), undo/redo, a context menu, sticky notes, dagre auto-layout, search (cmd+f), and color labels.
-- **onboarding**: describe a workflow in plain english and claude generates the graph, plus a starter template library.
+- **observability**: per-run cost rollup, an analytics dashboard, monthly budget caps that block a run when exceeded, and a run history panel that keeps every past run with its status, cost, and output.
+- **honest run state**: nodes that degrade to a fallback show as a warning, not a false success, and the failing value is surfaced in red so you always know what actually happened.
+- **mcp**: a tool description sanitizer, usage analytics, a health resource, batch mode, and a playground to test a tool without claude desktop, with a hub to switch between all your published tools.
+- **canvas**: keyboard shortcuts, a command palette (cmd+k), undo/redo, a context menu, sticky notes, dagre auto-layout, search (cmd+f), color labels, and an inspector/output/history tabbed sidebar.
+- **onboarding**: describe a workflow in plain english and claude generates the graph, a getting-started checklist, and a starter template library.
 
 ## running it
 
@@ -65,7 +66,7 @@ pnpm db:migrate
 pnpm dev                      # web, backend, worker, mcp
 ```
 
-only the db url and an anthropic key are needed. missing keys fall back gracefully: no redis means in-memory checkpoints and in-process execution, no tavily/resend key returns a labeled mock, no docker means the code node uses a restricted subprocess.
+only the db url and one llm key are needed. it runs through litellm, so you can use anthropic, or set `GROQ_API_KEY` for a free provider (groq llama) and it takes over automatically. missing keys fall back gracefully: no redis means in-memory checkpoints and in-process execution, no tavily/resend key returns a labeled mock, no docker means the code node uses a restricted subprocess.
 
 then open localhost:3000, sign up, build a workflow, and run it.
 
