@@ -248,3 +248,27 @@ export async function publishWorkflow(id: string) {
     .where(eq(schema.workflows.id, id));
   return { ok: true, errors: [] };
 }
+
+export interface RunSummary {
+  id: string;
+  status: string;
+  output: unknown;
+  error: string | null;
+  started_at: string | null;
+  cost_usd: number | null;
+}
+
+export async function listRuns(workflowId: string): Promise<RunSummary[]> {
+  const user = await requireUser();
+  if (!(await requireWorkflowAccess(workflowId, user.id, "viewer"))) return [];
+  const apiUrl = process.env.API_INTERNAL_URL ?? "http://localhost:8000";
+  try {
+    const res = await fetch(`${apiUrl}/workflows/${workflowId}/runs`, {
+      cache: "no-store",
+    });
+    if (!res.ok) return [];
+    return (await res.json()) as RunSummary[];
+  } catch {
+    return [];
+  }
+}

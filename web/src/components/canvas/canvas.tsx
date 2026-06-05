@@ -23,6 +23,8 @@ import type { FlowNodeData } from "./node-types";
 import { Palette } from "./palette";
 import { ConfigSidebar } from "./config-sidebar";
 import { RunOutputPanel } from "./run-output-panel";
+import { RunHistory } from "./run-history";
+import { OnboardingChecklist } from "./onboarding-checklist";
 import { CanvasToolbar } from "./canvas-toolbar";
 import { CommandPalette, type CommandActions } from "./command-palette";
 import { ContextMenu, type ContextMenuState } from "./context-menu";
@@ -37,8 +39,10 @@ import { useRunSocket, type RunError, type RunStatus } from "@/lib/ws/use-run-so
 
 interface Props {
   workflowId: string;
+  slug: string;
   initialName: string;
   initialDescription: string;
+  initialPublished: boolean;
   initialNodes: Node[];
   initialEdges: Edge[];
 }
@@ -47,8 +51,10 @@ const PASTE_OFFSET = 32;
 
 function CanvasInner({
   workflowId,
+  slug,
   initialName,
   initialDescription,
+  initialPublished,
   initialNodes,
   initialEdges,
 }: Props) {
@@ -59,6 +65,7 @@ function CanvasInner({
   const [searchOpen, setSearchOpen] = useState(false);
   const [menu, setMenu] = useState<ContextMenuState | null>(null);
   const [dirty, setDirty] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const wrapper = useRef<HTMLDivElement>(null);
   const clipboard = useRef<Node[]>([]);
   const runRef = useRef<(() => void) | null>(null);
@@ -368,6 +375,7 @@ function CanvasInner({
         runStatus={runStatus}
         dirty={dirty}
         onSaved={() => setDirty(false)}
+        onToggleHistory={() => setHistoryOpen((v) => !v)}
         onRun={(input) => startRun(workflowId, input)}
         registerRun={(fn) => {
           runRef.current = fn;
@@ -419,6 +427,11 @@ function CanvasInner({
               </p>
             </div>
           )}
+          <OnboardingChecklist
+            hasNode={nodes.length > 0}
+            hasEdge={edges.length > 0}
+            hasRun={runStatus !== "idle"}
+          />
           <NodeSearch
             open={searchOpen}
             nodes={nodes}
@@ -426,11 +439,20 @@ function CanvasInner({
             onPick={focusNode}
           />
         </div>
-        {runStatus !== "idle" ? (
+        {historyOpen ? (
+          <RunHistory
+            workflowId={workflowId}
+            open={historyOpen}
+            onClose={() => setHistoryOpen(false)}
+          />
+        ) : runStatus !== "idle" ? (
           <RunOutputPanel
             vars={outputs}
             status={runStatus}
             error={runError?.message ?? null}
+            workflowId={workflowId}
+            slug={slug}
+            initialPublished={initialPublished}
           />
         ) : (
           <ConfigSidebar

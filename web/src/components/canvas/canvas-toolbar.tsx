@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
-import { ArrowLeft, Play } from "lucide-react";
+import { ArrowLeft, History, Play } from "lucide-react";
 import type { Node, Edge } from "@xyflow/react";
 import { saveWorkflow } from "@/lib/workflow/actions";
 import type { RunStatus } from "@/lib/ws/use-run-socket";
@@ -18,6 +18,7 @@ interface Props {
   runStatus: RunStatus;
   dirty?: boolean;
   onSaved?: () => void;
+  onToggleHistory?: () => void;
   onRun: (input: string) => void;
   registerRun?: (run: () => void) => void;
 }
@@ -30,6 +31,7 @@ export function CanvasToolbar({
   runStatus,
   dirty,
   onSaved,
+  onToggleHistory,
   onRun,
   registerRun,
 }: Props) {
@@ -106,6 +108,9 @@ export function CanvasToolbar({
       />
       {message && <span className="text-xs text-fg-muted">{message}</span>}
       <ThemeToggle />
+      <Button variant="ghost" size="sm" onClick={onToggleHistory} title="Run history">
+        <History size={14} />
+      </Button>
       <Button
         variant="secondary"
         size="sm"
