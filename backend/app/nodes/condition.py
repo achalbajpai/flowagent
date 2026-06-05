@@ -17,10 +17,23 @@ setattr(simpleeval, "MAX_POWER", 1_000_000)
 setattr(simpleeval, "DISALLOW_PREFIXES", ["_", "func_"])
 
 
+_SAFE_FUNCTIONS = {
+    "int": int,
+    "float": float,
+    "str": str,
+    "bool": bool,
+    "len": len,
+    "abs": abs,
+    "min": min,
+    "max": max,
+    "round": round,
+}
+
+
 def evaluate(expression: str, state: GraphState) -> bool:
     names = {"input": state.get("input", ""), **state.get("vars", {})}
     evaluator = EvalWithCompoundTypes(names=names)
-    evaluator.functions = {}
+    evaluator.functions = dict(_SAFE_FUNCTIONS)
     try:
         return bool(evaluator.eval(expression))
     except Exception as exc:

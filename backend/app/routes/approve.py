@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import HTMLResponse
+from pydantic import BaseModel
 
 from app.db import repo
 from app.hitl.sign import verify_token
@@ -12,6 +13,28 @@ from app.queue import broker
 
 log = get_logger("flowagent.routes.approve")
 router = APIRouter()
+
+
+class DecisionRequest(BaseModel):
+    decision: str
+
+
+@router.post("/runs/{run_id}/decision")
+async def decide(run_id: str, body: DecisionRequest):
+    decision = "approved" if body.decision == "approved" else "denied"
+    run_graph = await repo.get_run_graph(run_id)
+    if not run_graph:
+        raise HTTPException(404, "Run not found")
+    if run_graph["status"] != "paused":
+        raise HTTPException(409, "This run is not waiting for approval.")
+    if await repo.has_event(run_id, decision):
+        raise HTTPException(409, "This decision was already recorded.")
+
+    await repo.append_event(run_id, "", decision)
+    await repo.set_run_status(run_id, "running")
+    await broker.enqueue_resume(run_id, run_graph["graph"], decision)
+    log.info("approve.resumed_inapp", run_id=run_id, decision=decision)
+    return {"run_id": run_id, "decision": decision, "status": "running"}
 
 
 def _page(title: str, body: str) -> HTMLResponse:

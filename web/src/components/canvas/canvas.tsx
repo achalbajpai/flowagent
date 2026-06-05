@@ -83,7 +83,7 @@ function CanvasInner({
   const runRef = useRef<(() => void) | null>(null);
 
   const { screenToFlowPosition, fitView, setCenter } = useReactFlow();
-  const { statuses, runStatus, runError, runDegraded, outputs, startRun } =
+  const { statuses, runStatus, runError, runDegraded, outputs, runId, startRun } =
     useRunSocket();
 
   const nodesRef = useRef(nodes);
@@ -483,6 +483,7 @@ function CanvasInner({
               vars={outputs}
               status={runStatus}
               error={runError?.message ?? null}
+              runId={runId}
             />
           )}
           {sidebarTab === "history" && <RunHistory workflowId={workflowId} />}
@@ -573,8 +574,8 @@ function RunStatusBanner({
   if (status === "paused") {
     return (
       <div className="border-b border-run/40 bg-run/10 px-4 py-2 text-sm text-fg">
-        Waiting for approval. Check the approver email for the approve link, or the backend log
-        if no email key is set, then click it to resume.
+        Waiting for approval. Approve or deny it in the Output panel, or use the signed link from
+        the email.
       </div>
     );
   }

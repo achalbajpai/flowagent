@@ -12,6 +12,7 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 type RunState =
   | { phase: "idle" }
   | { phase: "running" }
+  | { phase: "paused"; runId: string }
   | { phase: "error"; message: string }
   | { phase: "done"; vars: Record<string, unknown>; status: string };
 
@@ -83,24 +84,42 @@ export function PlaygroundRunner({
         return;
       }
       const { run_id } = await started.json();
-      for (let i = 0; i < 60; i++) {
-        await new Promise((r) => setTimeout(r, 1000));
-        const status = await (await fetch(`${API_URL}/runs/${run_id}`)).json();
-        if (["done", "error", "paused"].includes(status.status)) {
-          if (status.status === "error") {
-            setState({ phase: "error", message: status.error ?? "The run failed." });
-          } else {
-            const vars =
-              (status.output?.vars as Record<string, unknown>) ?? status.output ?? {};
-            setState({ phase: "done", vars, status: status.status });
-          }
-          return;
-        }
-      }
-      setState({ phase: "error", message: "Timed out waiting for the run." });
+      await poll(run_id);
     } catch (e) {
       setState({ phase: "error", message: String(e) });
     }
+  }
+
+  async function poll(runId: string) {
+    for (let i = 0; i < 60; i++) {
+      await new Promise((r) => setTimeout(r, 1000));
+      const status = await (await fetch(`${API_URL}/runs/${runId}`)).json();
+      if (status.status === "error") {
+        setState({ phase: "error", message: status.error ?? "The run failed." });
+        return;
+      }
+      if (status.status === "paused") {
+        setState({ phase: "paused", runId });
+        return;
+      }
+      if (status.status === "done") {
+        const vars =
+          (status.output?.vars as Record<string, unknown>) ?? status.output ?? {};
+        setState({ phase: "done", vars, status: status.status });
+        return;
+      }
+    }
+    setState({ phase: "error", message: "Timed out waiting for the run." });
+  }
+
+  async function decide(runId: string, decision: "approved" | "denied") {
+    setState({ phase: "running" });
+    await fetch(`${API_URL}/runs/${runId}/decision`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ decision }),
+    });
+    await poll(runId);
   }
 
   return (
@@ -137,13 +156,44 @@ export function PlaygroundRunner({
         </Button>
       </div>
 
-      <Result state={state} />
+      <Result state={state} onDecide={decide} />
     </div>
   );
 }
 
-function Result({ state }: { state: RunState }) {
+function Result({
+  state,
+  onDecide,
+}: {
+  state: RunState;
+  onDecide: (runId: string, decision: "approved" | "denied") => void;
+}) {
   if (state.phase === "idle") return null;
+
+  if (state.phase === "paused") {
+    return (
+      <div className="mt-4 rounded-xl border border-run/40 bg-run/5 p-5">
+        <p className="text-sm font-medium text-fg">Waiting for approval</p>
+        <p className="mt-1 text-xs text-fg-muted">
+          This workflow paused at a human-approve step.
+        </p>
+        <div className="mt-3 flex gap-2">
+          <button
+            onClick={() => onDecide(state.runId, "approved")}
+            className="rounded-md bg-ok px-3 py-1.5 text-xs font-medium text-bg transition-opacity hover:opacity-90"
+          >
+            Approve
+          </button>
+          <button
+            onClick={() => onDecide(state.runId, "denied")}
+            className="rounded-md border border-border px-3 py-1.5 text-xs font-medium text-fg-muted transition-colors hover:border-err/50 hover:text-err"
+          >
+            Deny
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   if (state.phase === "running") {
     return (
