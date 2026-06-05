@@ -115,9 +115,10 @@ export function CanvasToolbar({
       <Input
         value={input}
         onChange={(e) => setInput(e.target.value)}
-        placeholder="Run input"
-        className="h-8 w-32"
+        placeholder="Input, used as {{input}}"
+        className="h-8 w-44"
         aria-label="Run input"
+        title="Text passed to the workflow as {{input}}"
       />
       <Button
         size="sm"
@@ -125,7 +126,7 @@ export function CanvasToolbar({
         disabled={runStatus === "running" || pending}
       >
         <Play size={14} />
-        Run
+        {runStatus === "running" ? "Running…" : "Run"}
       </Button>
     </header>
   );

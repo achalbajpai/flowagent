@@ -6,7 +6,6 @@ import { NODE_SPECS } from "@/lib/workflow/registry";
 import type { NodeType } from "@/lib/workflow/types";
 import { Kicker } from "@/components/brand/kicker";
 import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
 import type { FlowNodeData } from "./node-types";
 
 interface Props {
@@ -59,12 +58,14 @@ export function ConfigSidebar({ node, onChange, onDelete }: Props) {
     <aside className="flex w-72 shrink-0 flex-col border-l border-border bg-surface">
       <div className="flex items-center justify-between border-b border-border p-4">
         <Kicker>{spec.label}</Kicker>
-        <Button variant="ghost" size="sm" onClick={() => onDelete(node.id)}>
-          Delete
-        </Button>
       </div>
 
       <div className="flex-1 space-y-4 overflow-y-auto p-4">
+        <p className="rounded-md border border-border bg-bg px-3 py-2 text-xs text-fg-muted">
+          Reference upstream data with{" "}
+          <code className="font-mono text-accent">{"{{input}}"}</code> or{" "}
+          <code className="font-mono text-accent">{"{{outputVar}}"}</code>.
+        </p>
         {spec.fields.map((field) => {
           const value = draft[field.key] ?? "";
           return (
@@ -104,6 +105,16 @@ export function ConfigSidebar({ node, onChange, onDelete }: Props) {
             </label>
           );
         })}
+      </div>
+
+      <div className="border-t border-border p-4">
+        <button
+          type="button"
+          onClick={() => onDelete(node.id)}
+          className="w-full rounded-md border border-border px-3 py-2 text-xs text-fg-muted transition-colors hover:border-err/50 hover:text-err"
+        >
+          Delete node
+        </button>
       </div>
     </aside>
   );

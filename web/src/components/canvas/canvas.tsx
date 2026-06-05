@@ -107,6 +107,7 @@ function CanvasInner({
         data: { config: defaultConfig(type) },
       };
       setNodes((nds) => nds.concat(newNode));
+      setSelectedId(newNode.id);
     },
     [setNodes, takeSnapshot],
   );
@@ -388,6 +389,16 @@ function CanvasInner({
               nodeColor="var(--color-accent)"
             />
           </ReactFlow>
+          {nodes.length === 0 && (
+            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 text-center">
+              <p className="text-sm text-fg-muted">
+                Drag a node from the left to start building.
+              </p>
+              <p className="text-xs text-fg-muted/70">
+                or press <kbd className="rounded border border-border px-1.5 py-0.5 font-mono">⌘K</kbd> for the command palette
+              </p>
+            </div>
+          )}
           <NodeSearch
             open={searchOpen}
             nodes={nodes}
