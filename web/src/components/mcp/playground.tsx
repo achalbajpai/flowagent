@@ -2,13 +2,27 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Play } from "lucide-react";
-import { Kicker } from "@/components/brand/kicker";
-import { Frame } from "@/components/brand/frame";
+import { ArrowLeft, Play, Copy, Check, AlertTriangle, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+
+type RunState =
+  | { phase: "idle" }
+  | { phase: "running" }
+  | { phase: "error"; message: string }
+  | { phase: "done"; vars: Record<string, unknown>; status: string };
+
+function isErrorValue(value: unknown): boolean {
+  const text =
+    typeof value === "string"
+      ? value
+      : typeof value === "object" && value
+        ? JSON.stringify(value)
+        : "";
+  return /\[error\]|unavailable|circuit open|authentication_error/i.test(text);
+}
 
 export function Playground({
   workflowId,
@@ -20,31 +34,45 @@ export function Playground({
   toolName: string;
 }) {
   const [input, setInput] = useState("");
-  const [output, setOutput] = useState<string | null>(null);
-  const [running, setRunning] = useState(false);
+  const [state, setState] = useState<RunState>({ phase: "idle" });
+  const [copied, setCopied] = useState(false);
+
+  function copyToolName() {
+    navigator.clipboard.writeText(toolName);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  }
 
   async function run() {
-    setRunning(true);
-    setOutput(null);
+    setState({ phase: "running" });
     try {
       const started = await fetch(`${API_URL}/run/${workflowId}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ input }),
       });
+      if (!started.ok) {
+        setState({ phase: "error", message: `Could not start run (${started.status}).` });
+        return;
+      }
       const { run_id } = await started.json();
       for (let i = 0; i < 60; i++) {
         await new Promise((r) => setTimeout(r, 1000));
         const status = await (await fetch(`${API_URL}/runs/${run_id}`)).json();
         if (["done", "error", "paused"].includes(status.status)) {
-          setOutput(JSON.stringify(status.output ?? status.error ?? status.status, null, 2));
-          break;
+          if (status.status === "error") {
+            setState({ phase: "error", message: status.error ?? "The run failed." });
+          } else {
+            const vars =
+              (status.output?.vars as Record<string, unknown>) ?? status.output ?? {};
+            setState({ phase: "done", vars, status: status.status });
+          }
+          return;
         }
       }
+      setState({ phase: "error", message: "Timed out waiting for the run." });
     } catch (e) {
-      setOutput(String(e));
-    } finally {
-      setRunning(false);
+      setState({ phase: "error", message: String(e) });
     }
   }
 
@@ -52,31 +80,119 @@ export function Playground({
     <div>
       <Link
         href={`/app/${workflowId}`}
-        className="mb-6 inline-flex items-center gap-1.5 text-sm text-fg-muted hover:text-fg"
+        className="inline-flex items-center gap-1.5 text-sm text-fg-muted transition-colors hover:text-fg"
       >
         <ArrowLeft size={14} /> Back to canvas
       </Link>
 
-      <Kicker>MCP Playground</Kicker>
-      <h1 className="mt-2 text-2xl font-medium tracking-tight">{name}</h1>
-      <p className="mt-1 font-mono text-xs text-fg-muted">{toolName}</p>
+      <div className="mt-8">
+        <p className="text-xs font-medium uppercase tracking-wider text-accent">
+          MCP Playground
+        </p>
+        <h1 className="mt-1.5 text-3xl font-semibold tracking-tight">{name}</h1>
+        <button
+          onClick={copyToolName}
+          className="mt-2 inline-flex items-center gap-2 rounded-md border border-border bg-surface px-2.5 py-1 font-mono text-xs text-fg-muted transition-colors hover:border-border-strong hover:text-fg"
+        >
+          {toolName}
+          {copied ? (
+            <Check size={12} className="text-ok" />
+          ) : (
+            <Copy size={12} />
+          )}
+        </button>
+      </div>
 
-      <Frame className="mt-6 rounded-md p-5">
+      <div className="mt-8 rounded-xl border border-border bg-surface p-5">
         <label className="block">
-          <span className="mb-1 block text-xs text-fg-muted">input</span>
-          <Input value={input} onChange={(e) => setInput(e.target.value)} />
+          <span className="mb-1.5 block text-xs font-medium text-fg-muted">Input</span>
+          <Input
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && run()}
+            placeholder="Passed to the workflow as {{input}}"
+          />
         </label>
-        <Button className="mt-4" size="sm" onClick={run} disabled={running}>
+        <Button
+          className="mt-4"
+          onClick={run}
+          disabled={state.phase === "running"}
+        >
           <Play size={14} />
-          {running ? "Running…" : "Run tool"}
+          {state.phase === "running" ? "Running…" : "Run tool"}
         </Button>
-      </Frame>
+      </div>
 
-      {output !== null && (
-        <pre className="mt-4 overflow-x-auto rounded-md border border-border bg-bg p-4 font-mono text-xs text-fg-muted">
-          {output}
+      <Result state={state} />
+    </div>
+  );
+}
+
+function Result({ state }: { state: RunState }) {
+  if (state.phase === "idle") return null;
+
+  if (state.phase === "running") {
+    return (
+      <div className="mt-4 rounded-xl border border-border bg-surface p-5 text-sm text-fg-muted">
+        Running the workflow…
+      </div>
+    );
+  }
+
+  if (state.phase === "error") {
+    return (
+      <div className="mt-4 rounded-xl border border-err/40 bg-err/5 p-5">
+        <div className="flex items-center gap-2 text-sm font-medium text-err">
+          <AlertTriangle size={15} /> Run failed
+        </div>
+        <pre className="mt-2 overflow-x-auto whitespace-pre-wrap break-words font-mono text-xs text-err/90">
+          {state.message}
         </pre>
-      )}
+      </div>
+    );
+  }
+
+  const entries = Object.entries(state.vars).filter(([k]) => !k.startsWith("__"));
+  const anyError = entries.some(([, v]) => isErrorValue(v));
+
+  return (
+    <div className="mt-4 rounded-xl border border-border bg-surface p-5">
+      <div
+        className={`flex items-center gap-2 text-sm font-medium ${anyError ? "text-accent" : "text-ok"}`}
+      >
+        {anyError ? <AlertTriangle size={15} /> : <CheckCircle2 size={15} />}
+        {anyError ? "Finished with warnings" : "Success"}
+      </div>
+      <div className="mt-3 space-y-3">
+        {entries.length === 0 ? (
+          <p className="text-sm text-fg-muted">This run produced no output.</p>
+        ) : (
+          entries.map(([key, value]) => (
+            <OutputField key={key} name={key} value={value} />
+          ))
+        )}
+      </div>
+    </div>
+  );
+}
+
+function OutputField({ name, value }: { name: string; value: unknown }) {
+  const isError = isErrorValue(value);
+  const text =
+    typeof value === "string" ? value : JSON.stringify(value, null, 2);
+
+  return (
+    <div>
+      <span className="font-mono text-xs text-accent">{name}</span>
+      <pre
+        className={`mt-1 overflow-x-auto whitespace-pre-wrap break-words rounded-md border px-3 py-2 font-mono text-xs ${
+          isError
+            ? "border-err/30 bg-err/5 text-err/90"
+            : "border-border bg-bg text-fg"
+        }`}
+      >
+        {text}
+      </pre>
     </div>
   );
 }
