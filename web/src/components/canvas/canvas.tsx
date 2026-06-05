@@ -22,6 +22,7 @@ import { nodeTypes } from "./node-types";
 import type { FlowNodeData } from "./node-types";
 import { Palette } from "./palette";
 import { ConfigSidebar } from "./config-sidebar";
+import { RunOutputPanel } from "./run-output-panel";
 import { CanvasToolbar } from "./canvas-toolbar";
 import { CommandPalette, type CommandActions } from "./command-palette";
 import { ContextMenu, type ContextMenuState } from "./context-menu";
@@ -64,7 +65,7 @@ function CanvasInner({
   const mountedRef = useRef(false);
 
   const { screenToFlowPosition, fitView, setCenter } = useReactFlow();
-  const { statuses, runStatus, runError, startRun } = useRunSocket();
+  const { statuses, runStatus, runError, outputs, startRun } = useRunSocket();
 
   const nodesRef = useRef(nodes);
   const edgesRef = useRef(edges);
@@ -425,11 +426,19 @@ function CanvasInner({
             onPick={focusNode}
           />
         </div>
-        <ConfigSidebar
-          node={inspectorNode}
-          onChange={updateConfig}
-          onDelete={deleteNode}
-        />
+        {runStatus !== "idle" ? (
+          <RunOutputPanel
+            vars={outputs}
+            status={runStatus}
+            error={runError?.message ?? null}
+          />
+        ) : (
+          <ConfigSidebar
+            node={inspectorNode}
+            onChange={updateConfig}
+            onDelete={deleteNode}
+          />
+        )}
       </div>
 
       <CommandPalette

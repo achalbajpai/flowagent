@@ -31,6 +31,7 @@ export function useRunSocket() {
   const [statuses, setStatuses] = useState<Record<string, NodeStatus>>({});
   const [runStatus, setRunStatus] = useState<RunStatus>("idle");
   const [runError, setRunError] = useState<RunError | null>(null);
+  const [outputs, setOutputs] = useState<Record<string, unknown>>({});
   const [runId, setRunId] = useState<string | null>(null);
 
   const socketRef = useRef<WebSocket | null>(null);
@@ -59,6 +60,12 @@ export function useRunSocket() {
       if (event.type === "node_error") {
         const message = (event.payload?.error as string) ?? "Node failed.";
         setRunError({ message, nodeId: event.nodeId });
+      }
+      if (event.type === "node_finish") {
+        const vars = event.payload?.vars as Record<string, unknown> | undefined;
+        if (vars && Object.keys(vars).length > 0) {
+          setOutputs((prev) => ({ ...prev, ...vars }));
+        }
       }
       const next: NodeStatus | null =
         event.type === "node_start"
@@ -143,6 +150,7 @@ export function useRunSocket() {
       lastEventIdRef.current = null;
       setStatuses({});
       setRunError(null);
+      setOutputs({});
       setRunStatusTracked("running");
       const res = await fetch(`${API_URL}/run/${workflowId}`, {
         method: "POST",
@@ -175,5 +183,5 @@ export function useRunSocket() {
     [clearReconnectTimer],
   );
 
-  return { statuses, runStatus, runError, runId, startRun };
+  return { statuses, runStatus, runError, outputs, runId, startRun };
 }
