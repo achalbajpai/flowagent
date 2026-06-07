@@ -1,6 +1,8 @@
 # flowagent
 
 a visual builder for ai workflows. drag nodes onto a canvas, wire them up, hit run, and watch each node light up live as it executes. every workflow you publish becomes an mcp tool, so claude desktop can run it by name.
+<img width="1519" height="877" alt="image" src="https://github.com/user-attachments/assets/37805260-1e80-4a6e-9f3a-78940c405b7b" />
+
 
 ## what it does
 
