@@ -12,6 +12,10 @@ a visual builder for ai workflows. drag nodes onto a canvas, wire them up, hit r
 - registers every published workflow as an mcp tool automatically
 - pauses on a human-approve node, emails a signed approve/deny link, resumes from a checkpoint when you click
 
+## demo
+
+[![watch the demo](https://img.youtube.com/vi/lo2CjSAurz4/maxresdefault.jpg)](https://youtu.be/lo2CjSAurz4)
+
 ## how it's put together
 
 three services in one repo:
