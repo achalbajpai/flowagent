@@ -14,7 +14,7 @@ a visual builder for ai workflows. drag nodes onto a canvas, wire them up, hit r
 
 ## demo
 
-[![watch the demo](https://img.youtube.com/vi/lo2CjSAurz4/maxresdefault.jpg)](https://youtu.be/lo2CjSAurz4)
+[![watch the demo](https://img.youtube.com/vi/MvOCTpPIyFI/maxresdefault.jpg)](https://youtu.be/MvOCTpPIyFI)
 
 ## how it's put together
 
