@@ -26,5 +26,4 @@ async def get_checkpointer() -> AsyncIterator[BaseCheckpointSaver]:
     from langgraph.checkpoint.redis.aio import AsyncRedisSaver
 
     async with AsyncRedisSaver.from_conn_string(settings.redis_url) as saver:
-        await saver.asetup()
         yield saver

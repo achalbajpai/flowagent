@@ -17,8 +17,9 @@ services:
       retries: 10
 
   redis:
-    image: redis:7-alpine
+    image: redis:8-alpine
     container_name: flowagent-redis
+    volumes: [flowagent_redisdata:/data]
     ports:
       - "6379:6379"
     healthcheck:
@@ -29,3 +30,4 @@ services:
 
 volumes:
   flowagent_pgdata:
+  flowagent_redisdata:

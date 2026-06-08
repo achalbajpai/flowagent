@@ -47,6 +47,8 @@ async def _drive(run_id: str, workflow_graph: dict[str, Any], payload: Any) -> N
     try:
         async with get_checkpointer() as checkpointer:
             graph = build_graph(workflow_graph, run_id, checkpointer)
+            if isinstance(payload, dict) and await checkpointer.aget_tuple(config):
+                payload = None
             interrupted = False
 
             async for chunk in graph.astream(payload, config, stream_mode="updates"):

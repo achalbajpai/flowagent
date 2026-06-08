@@ -22,6 +22,7 @@ interface Props {
   onSaved?: () => void;
   onToggleHistory?: () => void;
   onPublish?: () => void;
+  onDetailsChange?: () => void;
   onRun: (input: string) => void;
   registerRun?: (run: () => void) => void;
 }
@@ -38,6 +39,7 @@ export function CanvasToolbar({
   onSaved,
   onToggleHistory,
   onPublish,
+  onDetailsChange,
   onRun,
   registerRun,
 }: Props) {
@@ -92,7 +94,22 @@ export function CanvasToolbar({
       }
     });
   }
-  onRunClickRef.current = onRunClick;
+  useEffect(() => {
+    onRunClickRef.current = onRunClick;
+  });
+
+  function onPublishClick() {
+    setMessage(null);
+    startTransition(async () => {
+      try {
+        await persist();
+        onSaved?.();
+        onPublish?.();
+      } catch {
+        setMessage("Save failed");
+      }
+    });
+  }
 
   return (
     <header className="flex items-center gap-3 border-b border-border bg-surface px-4 py-2">
@@ -101,13 +118,19 @@ export function CanvasToolbar({
       </Link>
       <Input
         value={name}
-        onChange={(e) => setName(e.target.value)}
+        onChange={(e) => {
+          setName(e.target.value);
+          onDetailsChange?.();
+        }}
         className="h-8 max-w-48 font-medium"
         aria-label="Workflow name"
       />
       <Input
         value={description}
-        onChange={(e) => setDescription(e.target.value)}
+        onChange={(e) => {
+          setDescription(e.target.value);
+          onDetailsChange?.();
+        }}
         placeholder="Description (used as the tool description)"
         className="h-8 flex-1"
         aria-label="Workflow description"
@@ -142,7 +165,8 @@ export function CanvasToolbar({
         <Button
           variant="secondary"
           size="sm"
-          onClick={onPublish}
+          onClick={onPublishClick}
+          disabled={pending}
           title={
             published
               ? "You have changes that are not published yet"

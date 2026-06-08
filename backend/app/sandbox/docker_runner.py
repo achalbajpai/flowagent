@@ -62,10 +62,12 @@ def _docker_args(image: str, timeout: int) -> list[str]:
 
 async def run_python(code: str, timeout: int) -> str:
     settings = get_settings()
-    if _docker_available():
-        return await _run_docker(code, timeout, settings.sandbox_image)
-    log.warning("sandbox.no_docker_fallback_subprocess")
-    return await _run_subprocess(code, timeout)
+    if not _docker_available():
+        raise SandboxError(
+            "Docker is not available, so the Code node cannot run. "
+            "Install and start Docker where the worker runs."
+        )
+    return await _run_docker(code, timeout, settings.sandbox_image)
 
 
 async def _run_docker(code: str, timeout: int, image: str) -> str:
@@ -85,25 +87,6 @@ async def _run_docker(code: str, timeout: int, image: str) -> str:
         log.warning("sandbox.timeout", timeout=timeout)
         return f"[error] timed out after {timeout}s"
     log.info("sandbox.done", exit=proc.returncode)
-    if proc.returncode != 0:
-        raise SandboxError(stderr.decode().strip() or "code exited non-zero")
-    return stdout.decode().strip()
-
-
-async def _run_subprocess(code: str, timeout: int) -> str:
-    proc = await asyncio.create_subprocess_exec(
-        "python",
-        "-I",
-        "-c",
-        code,
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.PIPE,
-    )
-    try:
-        stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=timeout)
-    except asyncio.TimeoutError:
-        proc.kill()
-        raise SandboxError(f"timed out after {timeout}s") from None
     if proc.returncode != 0:
         raise SandboxError(stderr.decode().strip() or "code exited non-zero")
     return stdout.decode().strip()

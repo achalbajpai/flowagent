@@ -22,8 +22,10 @@ import { nodeTypes } from "./node-types";
 import type { FlowNodeData } from "./node-types";
 import { Palette } from "./palette";
 import { ConfigSidebar } from "./config-sidebar";
-import { RunOutputPanel } from "./run-output-panel";
+import { RunTrace } from "./run-trace";
 import { RunHistory } from "./run-history";
+import { RunStrip } from "./run-strip";
+import { deriveRunProgress } from "./run-progress";
 import { RightSidebar, type SidebarTab } from "./right-sidebar";
 import { isErrorValue } from "./ui";
 import { OnboardingChecklist } from "./onboarding-checklist";
@@ -36,9 +38,9 @@ import { useUndoRedo } from "./use-undo-redo";
 import { useKeyboardShortcuts } from "./use-keyboard-shortcuts";
 import { layoutGraph } from "./auto-layout";
 import { zoomToNode } from "./zoom-to-node";
-import { defaultConfig, NODE_SPECS } from "@/lib/workflow/registry";
+import { defaultConfig } from "@/lib/workflow/registry";
 import type { NodeType } from "@/lib/workflow/types";
-import { useRunSocket, type RunError, type RunStatus } from "@/lib/ws/use-run-socket";
+import { useRunSocket } from "@/lib/ws/use-run-socket";
 
 interface Props {
   workflowId: string;
@@ -53,6 +55,7 @@ interface Props {
 }
 
 const PASTE_OFFSET = 32;
+const FIT_VIEW_OPTIONS = { maxZoom: 1 };
 
 function CanvasInner({
   workflowId,
@@ -76,6 +79,9 @@ function CanvasInner({
     initialUnpublishedChanges,
   );
   const [sidebarTab, setSidebarTab] = useState<SidebarTab>("inspector");
+  const [pickedRun, setPickedRun] = useState<{ id: string; liveRunId: string | null } | null>(
+    null,
+  );
   const [published, setPublished] = useState(initialPublished);
   const [publishOpen, setPublishOpen] = useState(false);
   const wrapper = useRef<HTMLDivElement>(null);
@@ -83,8 +89,9 @@ function CanvasInner({
   const runRef = useRef<(() => void) | null>(null);
 
   const { screenToFlowPosition, fitView, setCenter } = useReactFlow();
-  const { statuses, runStatus, runError, runDegraded, outputs, runId, startRun } =
-    useRunSocket();
+  const showOutput = useCallback(() => setSidebarTab("output"), []);
+  const { events, runStatus, runError, runDegraded, outputs, runId, startRun } =
+    useRunSocket(workflowId, showOutput);
 
   const nodesRef = useRef(nodes);
   const edgesRef = useRef(edges);
@@ -106,24 +113,34 @@ function CanvasInner({
     },
   });
 
+  const run = useMemo(
+    () => deriveRunProgress({ events, nodes, edges, status: runStatus, error: runError }),
+    [events, nodes, edges, runStatus, runError],
+  );
+  const runPhase = run?.phase ?? runStatus;
+
   const styledNodes = useMemo(
     () =>
-      nodes.map((n) =>
-        n.type === "note"
-          ? n
-          : { ...n, data: { ...n.data, status: statuses[n.id] ?? "idle" } },
-      ),
-    [nodes, statuses],
+      nodes.map((n) => {
+        if (n.type === "note") return n;
+        const nodeRun = run?.nodes[n.id];
+        return { ...n, data: { ...n.data, status: nodeRun?.status ?? "idle", run: nodeRun } };
+      }),
+    [nodes, run],
   );
 
   const styledEdges = useMemo(
     () =>
-      edges.map((e) =>
-        statuses[e.source] === "running"
-          ? { ...e, animated: true, style: { stroke: "var(--color-run)" } }
-          : e,
-      ),
-    [edges, statuses],
+      edges.map((e) => {
+        const state = run?.edges[e.id];
+        if (state === "active") {
+          return { ...e, animated: true, style: { stroke: "var(--color-run)", strokeWidth: 2 } };
+        }
+        if (state === "taken") return { ...e, style: { stroke: "var(--color-ok)", strokeWidth: 2 } };
+        if (state === "skipped") return { ...e, style: { opacity: 0.3 } };
+        return e;
+      }),
+    [edges, run],
   );
 
   const onConnect = useCallback(
@@ -273,7 +290,7 @@ function CanvasInner({
   const applyAutoLayout = useCallback(() => {
     takeSnapshot();
     setNodes(layoutGraph(nodesRef.current, edgesRef.current));
-    requestAnimationFrame(() => fitView({ duration: 400, padding: 0.2 }));
+    requestAnimationFrame(() => fitView({ ...FIT_VIEW_OPTIONS, duration: 400, padding: 0.2 }));
   }, [setNodes, takeSnapshot, fitView]);
 
   const focusNode = useCallback(
@@ -285,6 +302,14 @@ function CanvasInner({
       zoomToNode(setCenter, node);
     },
     [setNodes, setCenter],
+  );
+
+  const selectNode = useCallback(
+    (nodeId: string | null) => {
+      setSelectedId(nodeId);
+      setNodes((nds) => nds.map((n) => ({ ...n, selected: n.id === nodeId })));
+    },
+    [setNodes],
   );
 
   const toggleDisabled = useCallback(
@@ -337,7 +362,7 @@ function CanvasInner({
       onAddNote: addNoteNode,
       onRun: runWorkflow,
       onSave: saveWorkflow,
-      onFitView: () => fitView({ duration: 400, padding: 0.2 }),
+      onFitView: () => fitView({ ...FIT_VIEW_OPTIONS, duration: 400, padding: 0.2 }),
       onAutoLayout: applyAutoLayout,
     }),
     [insertNode, centerPosition, addNoteNode, runWorkflow, saveWorkflow, fitView, applyAutoLayout],
@@ -352,7 +377,7 @@ function CanvasInner({
     onDelete: deleteSelected,
     onSelectAll: selectAll,
     onDeselect: deselect,
-    onFitView: () => fitView({ duration: 400, padding: 0.2 }),
+    onFitView: () => fitView({ ...FIT_VIEW_OPTIONS, duration: 400, padding: 0.2 }),
     onCommandPalette: () => setCommandOpen((v) => !v),
     onSearch: () => setSearchOpen(true),
     onRun: runWorkflow,
@@ -384,13 +409,14 @@ function CanvasInner({
         initialName={initialName}
         initialDescription={initialDescription}
         getGraph={() => ({ nodes, edges })}
-        runStatus={runStatus}
+        runStatus={runPhase}
         dirty={dirty}
         onSaved={() => setDirty(false)}
         published={published}
         unpublishedChanges={unpublishedChanges}
         onToggleHistory={() => setSidebarTab("history")}
         onPublish={() => setPublishOpen(true)}
+        onDetailsChange={() => setUnpublishedChanges(true)}
         onRun={(input) => {
           setSidebarTab("output");
           startRun(workflowId, input);
@@ -398,12 +424,6 @@ function CanvasInner({
         registerRun={(fn) => {
           runRef.current = fn;
         }}
-      />
-      <RunStatusBanner
-        status={runStatus}
-        error={runError}
-        degraded={runDegraded || Object.values(outputs).some(isErrorValue)}
-        nodes={nodes}
       />
       <div className="flex flex-1 overflow-hidden">
         <Palette onAddNote={addNoteNode} onAutoLayout={applyAutoLayout} />
@@ -433,16 +453,22 @@ function CanvasInner({
             onSelectionContextMenu={onPaneContextMenu}
             nodeTypes={nodeTypes}
             fitView
+            fitViewOptions={FIT_VIEW_OPTIONS}
             proOptions={{ hideAttribution: true }}
           >
             <Background variant={BackgroundVariant.Cross} gap={28} color="var(--color-grid)" />
-            <Controls className="border-border! bg-surface!" />
+            <Controls className="border-border! bg-surface!" fitViewOptions={FIT_VIEW_OPTIONS} />
             <MiniMap
               className="border! border-border! bg-surface!"
               maskColor="color-mix(in oklch, var(--color-bg) 70%, transparent)"
               nodeColor="var(--color-accent)"
             />
           </ReactFlow>
+          <RunStrip
+            run={run}
+            degraded={runDegraded || Object.values(outputs).some(isErrorValue)}
+            nodes={nodes}
+          />
           {nodes.length === 0 && (
             <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 text-center">
               <p className="text-sm text-fg-muted">
@@ -468,7 +494,7 @@ function CanvasInner({
         <RightSidebar
           tab={sidebarTab}
           onTabChange={setSidebarTab}
-          runPhase={runStatus}
+          runPhase={runPhase}
           hasSelection={!!inspectorNode}
         >
           {sidebarTab === "inspector" && (
@@ -479,14 +505,21 @@ function CanvasInner({
             />
           )}
           {sidebarTab === "output" && (
-            <RunOutputPanel
-              vars={outputs}
-              status={runStatus}
-              error={runError?.message ?? null}
-              runId={runId}
+            <RunTrace
+              workflowId={workflowId}
+              runId={pickedRun?.liveRunId === runId ? pickedRun.id : runId}
+              onSelectNode={selectNode}
             />
           )}
-          {sidebarTab === "history" && <RunHistory workflowId={workflowId} />}
+          {sidebarTab === "history" && (
+            <RunHistory
+              workflowId={workflowId}
+              onOpen={(id) => {
+                setPickedRun({ id, liveRunId: runId });
+                setSidebarTab("output");
+              }}
+            />
+          )}
         </RightSidebar>
       </div>
 
@@ -521,7 +554,7 @@ function CanvasInner({
           onSetColorLabel: setColorLabel,
           onDelete: (node) => deleteNode(node.id),
           onAddNode: addNodeAtScreen,
-          onFitView: () => fitView({ duration: 400, padding: 0.2 }),
+          onFitView: () => fitView({ ...FIT_VIEW_OPTIONS, duration: 400, padding: 0.2 }),
           onSelectAll: selectAll,
         }}
       />
@@ -548,53 +581,6 @@ function serializeGraph(nodes: Node[], edges: Edge[]): string {
     }))
     .sort((a, b) => `${a.source}${a.target}`.localeCompare(`${b.source}${b.target}`));
   return JSON.stringify({ nodes: n, edges: e });
-}
-
-function RunStatusBanner({
-  status,
-  error,
-  degraded,
-  nodes,
-}: {
-  status: RunStatus;
-  error: RunError | null;
-  degraded: boolean;
-  nodes: Node[];
-}) {
-  if (status === "error" && error) {
-    const node = error.nodeId ? nodes.find((n) => n.id === error.nodeId) : null;
-    const label = node ? NODE_SPECS[node.type as NodeType]?.label : null;
-    return (
-      <div className="flex items-start gap-2 border-b border-err/40 bg-err/10 px-4 py-2 text-sm text-err">
-        <span className="font-medium">{label ? `${label} node failed` : "Run failed"}</span>
-        <span className="text-err/80">{error.message}</span>
-      </div>
-    );
-  }
-  if (status === "paused") {
-    return (
-      <div className="border-b border-run/40 bg-run/10 px-4 py-2 text-sm text-fg">
-        Waiting for approval. Approve or deny it in the Output panel, or use the signed link from
-        the email.
-      </div>
-    );
-  }
-  if (status === "done" && degraded) {
-    return (
-      <div className="border-b border-accent/40 bg-accent-tint/40 px-4 py-2 text-sm text-fg">
-        <span className="font-medium text-accent">Finished with warnings.</span>{" "}
-        Some nodes returned errors, see the output panel.
-      </div>
-    );
-  }
-  if (status === "done") {
-    return (
-      <div className="border-b border-ok/40 bg-ok/10 px-4 py-2 text-sm text-ok">
-        Run finished.
-      </div>
-    );
-  }
-  return null;
 }
 
 export function Canvas(props: Props) {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { z } from "zod";
 import type { NodeStatus } from "@/components/canvas/base-node";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
@@ -8,12 +9,16 @@ const WS_URL = process.env.NEXT_PUBLIC_WS_URL ?? "ws://localhost:8000";
 
 const MAX_RECONNECT_ATTEMPTS = 6;
 const MAX_RECONNECT_DELAY_MS = 5000;
+const RUN_POLL_MS = 1500;
+
+const runListSchema = z.array(z.object({ id: z.string(), status: z.string() }));
 
 export interface RunEvent {
   id?: string;
   nodeId: string;
   type: string;
   payload: Record<string, unknown> | null;
+  ts?: number;
 }
 
 export type RunStatus = "idle" | "running" | "paused" | "done" | "error";
@@ -22,18 +27,23 @@ function isTerminal(status: RunStatus): boolean {
   return status === "done" || status === "error";
 }
 
+function toRunStatus(status: string): RunStatus {
+  return status === "paused" || status === "done" || status === "error" ? status : "running";
+}
+
 export interface RunError {
   message: string;
   nodeId?: string;
 }
 
-export function useRunSocket() {
+export function useRunSocket(workflowId: string, onFollowRun?: () => void) {
   const [statuses, setStatuses] = useState<Record<string, NodeStatus>>({});
   const [runStatus, setRunStatus] = useState<RunStatus>("idle");
   const [runError, setRunError] = useState<RunError | null>(null);
   const [outputs, setOutputs] = useState<Record<string, unknown>>({});
   const [runDegraded, setRunDegraded] = useState(false);
   const [runId, setRunId] = useState<string | null>(null);
+  const [events, setEvents] = useState<RunEvent[]>([]);
 
   const socketRef = useRef<WebSocket | null>(null);
   const lastEventIdRef = useRef<string | null>(null);
@@ -41,6 +51,9 @@ export function useRunSocket() {
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const runStatusRef = useRef<RunStatus>("idle");
   const intentionalCloseRef = useRef(false);
+  const knownRunIdsRef = useRef<Set<string> | null>(null);
+  const localRunIdsRef = useRef(new Set<string>());
+  const connectRef = useRef<(id: string) => void>(() => {});
 
   const setRunStatusTracked = useCallback((status: RunStatus) => {
     runStatusRef.current = status;
@@ -49,6 +62,7 @@ export function useRunSocket() {
 
   const applyEvent = useCallback(
     (event: RunEvent) => {
+      setEvents((prev) => [...prev, event]);
       if (event.type === "run_status") {
         const status = (event.payload?.status as RunStatus) ?? "running";
         setRunStatusTracked(status);
@@ -103,6 +117,7 @@ export function useRunSocket() {
       intentionalCloseRef.current = false;
 
       const cursor = lastEventIdRef.current;
+      if (!cursor) setEvents([]);
       const url = cursor
         ? `${WS_URL}/ws/runs/${id}?after=${encodeURIComponent(cursor)}`
         : `${WS_URL}/ws/runs/${id}`;
@@ -140,7 +155,7 @@ export function useRunSocket() {
         reconnectAttemptsRef.current += 1;
         const delay = Math.min(500 * 2 ** attempt, MAX_RECONNECT_DELAY_MS);
         clearReconnectTimer();
-        reconnectTimerRef.current = setTimeout(() => connect(id), delay);
+        reconnectTimerRef.current = setTimeout(() => connectRef.current(id), delay);
       };
 
       socketRef.current = ws;
@@ -148,16 +163,28 @@ export function useRunSocket() {
     [applyEvent, clearReconnectTimer],
   );
 
-  const startRun = useCallback(
-    async (workflowId: string, input: string) => {
+  useEffect(() => {
+    connectRef.current = connect;
+  }, [connect]);
+
+  const resetRun = useCallback(
+    (status: RunStatus) => {
       clearReconnectTimer();
       reconnectAttemptsRef.current = 0;
       lastEventIdRef.current = null;
       setStatuses({});
+      setEvents([]);
       setRunError(null);
       setOutputs({});
       setRunDegraded(false);
-      setRunStatusTracked("running");
+      setRunStatusTracked(status);
+    },
+    [clearReconnectTimer, setRunStatusTracked],
+  );
+
+  const startRun = useCallback(
+    async (workflowId: string, input: string) => {
+      resetRun("running");
       const res = await fetch(`${API_URL}/run/${workflowId}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -173,12 +200,49 @@ export function useRunSocket() {
         return null;
       }
       const data = await res.json();
+      localRunIdsRef.current.add(data.run_id);
       setRunId(data.run_id);
       connect(data.run_id);
       return data.run_id as string;
     },
-    [connect, clearReconnectTimer, setRunStatusTracked],
+    [connect, resetRun, setRunStatusTracked],
   );
+
+  useEffect(() => {
+    let active = true;
+    async function poll() {
+      try {
+        const res = await fetch(`${API_URL}/workflows/${workflowId}/runs`, {
+          cache: "no-store",
+        });
+        if (!res.ok) return;
+        const runs = runListSchema.parse(await res.json());
+        if (!active) return;
+        const known = knownRunIdsRef.current;
+        if (!known) {
+          knownRunIdsRef.current = new Set(runs.map((run) => run.id));
+          return;
+        }
+        const fresh = runs.find(
+          (run) => !known.has(run.id) && !localRunIdsRef.current.has(run.id),
+        );
+        runs.forEach((run) => known.add(run.id));
+        if (!fresh) return;
+        resetRun(toRunStatus(fresh.status));
+        setRunId(fresh.id);
+        connect(fresh.id);
+        onFollowRun?.();
+      } catch {
+        return;
+      }
+    }
+    poll();
+    const timer = setInterval(poll, RUN_POLL_MS);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [workflowId, connect, resetRun, onFollowRun]);
 
   useEffect(
     () => () => {
@@ -189,5 +253,5 @@ export function useRunSocket() {
     [clearReconnectTimer],
   );
 
-  return { statuses, runStatus, runError, runDegraded, outputs, runId, startRun };
+  return { statuses, events, runStatus, runError, runDegraded, outputs, runId, startRun };
 }

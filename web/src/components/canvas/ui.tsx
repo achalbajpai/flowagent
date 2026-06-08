@@ -1,6 +1,8 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
+import { formatDuration } from "./run-progress";
 
 export type RunPhase =
   | "idle"
@@ -15,7 +17,7 @@ const BADGE: Record<RunPhase, { label: string; cls: string }> = {
   idle: { label: "idle", cls: "text-fg-muted" },
   pending: { label: "queued", cls: "text-fg-muted" },
   running: { label: "running", cls: "text-run" },
-  paused: { label: "paused", cls: "text-run" },
+  paused: { label: "paused", cls: "text-accent" },
   done: { label: "done", cls: "text-ok" },
   warning: { label: "warnings", cls: "text-accent" },
   error: { label: "failed", cls: "text-err" },
@@ -71,5 +73,27 @@ export function Field({ name, value }: { name: string; value: unknown }) {
         {formatValue(value)}
       </pre>
     </div>
+  );
+}
+
+export function Elapsed({
+  since,
+  until,
+  className,
+}: {
+  since: number;
+  until?: number;
+  className?: string;
+}) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (until !== undefined) return;
+    const timer = setInterval(() => setNow(Date.now()), 100);
+    return () => clearInterval(timer);
+  }, [until]);
+  return (
+    <span className={cn("tabular-nums", className)}>
+      {formatDuration(Math.max(0, (until ?? now) - since))}
+    </span>
   );
 }

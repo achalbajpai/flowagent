@@ -97,17 +97,35 @@ export type NodeConfig<T extends NodeType> = z.infer<
   (typeof nodeConfigSchemas)[T]
 >;
 
+const positionSchema = z.object({ x: z.number(), y: z.number() });
+
 export const workflowGraphSchema = z.object({
   nodes: z.array(
-    z.object({
-      id: z.string(),
-      type: z.enum(NODE_TYPES),
-      position: z.object({ x: z.number(), y: z.number() }),
-      data: z.object({
-        label: z.string().optional(),
-        config: z.record(z.string(), z.unknown()).default({}),
+    z.union([
+      z.object({
+        id: z.string(),
+        type: z.enum(NODE_TYPES),
+        position: positionSchema,
+        data: z.object({
+          label: z.string().optional(),
+          config: z.record(z.string(), z.unknown()).default({}),
+          disabled: z.boolean().optional(),
+          colorLabel: z.string().optional(),
+        }),
       }),
-    }),
+      z.object({
+        id: z.string(),
+        type: z.literal("note"),
+        position: positionSchema,
+        width: z.number().optional(),
+        height: z.number().optional(),
+        data: z.object({
+          kind: z.literal("note"),
+          text: z.string(),
+          color: z.string(),
+        }),
+      }),
+    ]),
   ),
   edges: z.array(
     z.object({

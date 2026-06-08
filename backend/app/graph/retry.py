@@ -7,8 +7,10 @@ from typing import Any, Awaitable, Callable
 
 from langgraph.errors import GraphBubbleUp
 
+from app.db import repo
 from app.graph.state import GraphState
 from app.logging_config import get_logger
+from app.ws.manager import manager
 
 log = get_logger("flowagent.retry")
 
@@ -37,5 +39,17 @@ async def run_with_retry(
             log.warning(
                 "retry.node", node_id=node_id, attempt=attempt + 1, delay=delay, error=str(exc)
             )
+            run_id = state.get("run_id")
+            if run_id:
+                payload = {
+                    "kind": "retry",
+                    "attempt": attempt + 1,
+                    "error": str(exc),
+                    "delay_s": delay,
+                }
+                await repo.append_event(run_id, node_id, "log", payload=payload)
+                await manager.broadcast(
+                    run_id, {"nodeId": node_id, "type": "log", "payload": payload}
+                )
             await asyncio.sleep(delay)
             attempt += 1

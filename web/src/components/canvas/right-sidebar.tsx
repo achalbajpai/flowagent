@@ -62,7 +62,7 @@ function StatusDot({ phase }: { phase: RunPhase }) {
   const color =
     phase === "error"
       ? "bg-err"
-      : phase === "warning"
+      : phase === "warning" || phase === "paused"
         ? "bg-accent"
         : phase === "done"
           ? "bg-ok"

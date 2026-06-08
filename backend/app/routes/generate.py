@@ -19,7 +19,8 @@ _SYSTEM = """You design FlowAgent workflow graphs. Output ONLY valid JSON with t
 {"nodes":[{"id":"n1","type":"<type>","position":{"x":0,"y":0},"data":{"config":{...}}}],"edges":[{"id":"e1","source":"n1","target":"n2"}]}
 Available node types: %s.
 Common configs: llm {systemPrompt,promptTemplate,outputVar}; search {queryTemplate,outputVar}; code {code,outputVar}; http {method,urlTemplate,outputVar}; email {to,subject,bodyTemplate}; condition {expression}; approve {approverEmail,message}; transform {template,outputVar}.
-Reference upstream output with {{outputVar}} or {{input}}. Lay nodes left to right (x increments of 280). Keep it minimal and runnable.""" % ", ".join(sorted(NODE_HANDLERS))
+Reference upstream output with {{outputVar}} or {{input}}. Lay nodes left to right (x increments of 280). Keep it minimal and runnable.
+Every edge leaving a condition or approve node must set "sourceHandle" to "true" or "false": "true" is the expression passing or the approval being granted, "false" is the other path.""" % ", ".join(sorted(NODE_HANDLERS))
 
 
 class GenerateRequest(BaseModel):

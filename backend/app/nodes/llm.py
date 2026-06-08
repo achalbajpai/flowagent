@@ -11,6 +11,7 @@ from app.graph.state import GraphState
 from app.logging_config import get_logger
 from app.nodes.base import resolve, write_output
 from app.settings import get_settings
+from app.ws.manager import manager
 
 log = get_logger("flowagent.node.llm")
 
@@ -50,10 +51,7 @@ async def handle(state: GraphState, config: dict[str, Any]) -> dict[str, Any]:
     completion_tokens = getattr(usage, "completion_tokens", 0) or 0
     total_tokens = getattr(usage, "total_tokens", prompt_tokens + completion_tokens) or 0
 
-    try:
-        cost = litellm.completion_cost(completion_response=response)
-    except Exception:
-        cost = 0.0
+    cost = response._hidden_params.get("response_cost") or 0.0
 
     run_id = state.get("run_id")
     node_id = config.get("nodeId", "")
@@ -72,6 +70,14 @@ async def handle(state: GraphState, config: dict[str, Any]) -> dict[str, Any]:
             },
             cost_usd=cost,
             tokens=total_tokens,
+        )
+        await manager.broadcast(
+            run_id,
+            {
+                "nodeId": node_id,
+                "type": "log",
+                "payload": {"kind": "usage", "total_tokens": total_tokens, "cost_usd": cost},
+            },
         )
 
     log.info(

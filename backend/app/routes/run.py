@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import UTC
+
 from fastapi import (
     APIRouter,
     HTTPException,
@@ -126,6 +128,7 @@ async def run_socket(websocket: WebSocket, run_id: str):
                     "nodeId": event["node_id"],
                     "type": event["type"],
                     "payload": event["payload"],
+                    "ts": int(event["created_at"].replace(tzinfo=UTC).timestamp() * 1000),
                     "replay": True,
                 }
             )

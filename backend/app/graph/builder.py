@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import time
 from typing import Any
 
@@ -11,7 +12,7 @@ from langgraph.graph import END, START, StateGraph
 from app.db import repo
 from app.graph.registry import BRANCHING_TYPES, NODE_HANDLERS
 from app.graph.retry import run_with_retry
-from app.graph.state import GraphState
+from app.graph.state import GraphState, render_code_template, render_template
 from app.logging_config import get_logger
 from app.ws.manager import manager
 
@@ -44,10 +45,15 @@ def _wrap_handler(node: dict[str, Any], run_id: str):
     handler = NODE_HANDLERS[node_type]
 
     async def run(state: GraphState) -> dict[str, Any]:
-        await _emit(run_id, node_id, "node_start", {"type": node_type})
+        await _emit(
+            run_id,
+            node_id,
+            "node_start",
+            {"type": node_type, "input": _inputs(node_type, config, state)},
+        )
         started = time.monotonic()
         try:
-            update = await run_with_retry(handler, state, config, node_id)
+            update = await run_with_retry(handler, state, {**config, "nodeId": node_id}, node_id)
         except GraphBubbleUp:
             raise
         except Exception as exc:
@@ -76,9 +82,27 @@ def _looks_degraded(value: Any) -> bool:
     return any(marker in text for marker in _DEGRADED_MARKERS)
 
 
+_PREVIEW_CHARS = 2000
+
+
+def _preview(value: Any) -> str:
+    text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, default=str)
+    return text[:_PREVIEW_CHARS]
+
+
+def _inputs(node_type: str, config: dict[str, Any], state: GraphState) -> dict[str, str]:
+    namespace = {"input": state.get("input", ""), **state.get("vars", {})}
+    render = render_code_template if node_type == "code" else render_template
+    return {
+        key: _preview(render(value, namespace))
+        for key, value in config.items()
+        if isinstance(value, str) and key != "outputVar"
+    }
+
+
 def _summarize(update: dict[str, Any]) -> dict[str, Any]:
     vars_update = update.get("vars", {})
-    preview = {k: str(v)[:200] for k, v in vars_update.items()}
+    preview = {k: _preview(v) for k, v in vars_update.items()}
     degraded = any(_looks_degraded(v) for v in vars_update.values())
     return {"vars": preview, "branch": update.get("branch"), "degraded": degraded}
 

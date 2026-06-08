@@ -144,7 +144,13 @@ async def get_run(run_id: str) -> dict[str, Any] | None:
 
 async def get_run_graph(run_id: str) -> dict[str, Any] | None:
     stmt = (
-        select(runs.c.status, workflows.c.graph, workflows.c.schema_version)
+        select(
+            runs.c.status,
+            runs.c.workflow_id,
+            workflows.c.name,
+            workflows.c.graph,
+            workflows.c.schema_version,
+        )
         .join(workflows, runs.c.workflow_id == workflows.c.id)
         .where(runs.c.id == uuid.UUID(run_id))
     )

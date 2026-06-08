@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 from collections import defaultdict
 from typing import Any
 
@@ -74,6 +75,7 @@ class RunSocketManager:
             pass
 
     async def broadcast(self, run_id: str, event: dict[str, Any]) -> None:
+        event = {**event, "ts": int(time.time() * 1000)}
         redis = self._get_redis()
         if redis is not None:
             try:

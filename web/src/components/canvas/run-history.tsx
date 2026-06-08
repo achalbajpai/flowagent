@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { ChevronRight } from "lucide-react";
 import { listRuns, type RunSummary } from "@/lib/workflow/actions";
 
 const STATUS_COLOR: Record<string, string> = {
@@ -10,15 +11,21 @@ const STATUS_COLOR: Record<string, string> = {
   paused: "text-run",
 };
 
-export function RunHistory({ workflowId }: { workflowId: string }) {
+export function RunHistory({
+  workflowId,
+  onOpen,
+}: {
+  workflowId: string;
+  onOpen: (runId: string) => void;
+}) {
   const [runs, setRuns] = useState<RunSummary[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loadedFor, setLoadedFor] = useState<string | null>(null);
+  const loading = loadedFor !== workflowId;
 
   useEffect(() => {
-    setLoading(true);
     listRuns(workflowId)
       .then(setRuns)
-      .finally(() => setLoading(false));
+      .finally(() => setLoadedFor(workflowId));
   }, [workflowId]);
 
   return (
@@ -30,51 +37,31 @@ export function RunHistory({ workflowId }: { workflowId: string }) {
           No runs yet. Hit Run to execute this workflow.
         </p>
       ) : (
-        runs.map((run) => <RunRow key={run.id} run={run} />)
+        runs.map((run) => <RunRow key={run.id} run={run} onOpen={() => onOpen(run.id)} />)
       )}
     </div>
   );
 }
 
-function RunRow({ run }: { run: RunSummary }) {
-  const [open, setOpen] = useState(false);
+function RunRow({ run, onOpen }: { run: RunSummary; onOpen: () => void }) {
   const when = run.started_at ? new Date(run.started_at).toLocaleString() : "";
 
   return (
-    <div className="rounded-md border border-border bg-bg">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        className="flex w-full items-center justify-between px-3 py-2 text-left"
-      >
-        <span className="flex flex-col">
-          <span className={`text-xs font-medium ${STATUS_COLOR[run.status] ?? "text-fg-muted"}`}>
-            {run.status}
-          </span>
-          <span className="text-[11px] text-fg-muted">{when}</span>
+    <button
+      type="button"
+      onClick={onOpen}
+      className="flex w-full items-center justify-between rounded-md border border-border bg-bg px-3 py-2 text-left transition-colors hover:border-border-strong"
+    >
+      <span className="flex flex-col">
+        <span className={`text-xs font-medium ${STATUS_COLOR[run.status] ?? "text-fg-muted"}`}>
+          {run.status}
         </span>
-        <span className="text-xs text-fg-muted">
-          {run.cost_usd != null ? `$${run.cost_usd.toFixed(4)}` : ""}
-        </span>
-      </button>
-      {open && (
-        <pre className="overflow-x-auto whitespace-pre-wrap border-t border-border px-3 py-2 font-mono text-[11px] text-fg">
-          {run.error ? run.error : format(run.output)}
-        </pre>
-      )}
-    </div>
+        <span className="text-[11px] text-fg-muted">{when}</span>
+      </span>
+      <span className="flex items-center gap-1.5 text-xs text-fg-muted">
+        {run.cost_usd != null ? `$${run.cost_usd.toFixed(4)}` : ""}
+        <ChevronRight size={14} />
+      </span>
+    </button>
   );
-}
-
-function format(output: unknown): string {
-  if (output == null) return "no output";
-  const vars =
-    typeof output === "object" && output !== null && "vars" in output
-      ? (output as { vars: unknown }).vars
-      : output;
-  try {
-    return JSON.stringify(vars, null, 2);
-  } catch {
-    return String(vars);
-  }
 }

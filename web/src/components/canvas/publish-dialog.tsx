@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import {
   X,
@@ -9,7 +9,7 @@ import {
   FlaskConical,
   CheckCircle2,
 } from "lucide-react";
-import { publishWorkflow } from "@/lib/workflow/actions";
+import { previewPublishSlug, publishWorkflow } from "@/lib/workflow/actions";
 
 export function PublishDialog({
   workflowId,
@@ -27,12 +27,18 @@ export function PublishDialog({
   const [pending, startTransition] = useTransition();
   const [errors, setErrors] = useState<string[]>([]);
   const [succeeded, setSucceeded] = useState(false);
-  const toolName = `run_workflow_${slug.toLowerCase().replace(/[^a-z0-9_]/g, "_")}`;
+  const [toolSlug, setToolSlug] = useState(slug);
+  const toolName = `run_workflow_${toolSlug.toLowerCase().replace(/[^a-z0-9_]/g, "_")}`;
+
+  useEffect(() => {
+    previewPublishSlug(workflowId).then(setToolSlug, () => {});
+  }, [workflowId]);
 
   function confirm() {
     setErrors([]);
     startTransition(async () => {
       const result = await publishWorkflow(workflowId);
+      setToolSlug(result.slug);
       if (result.ok) {
         onPublished();
         setSucceeded(true);

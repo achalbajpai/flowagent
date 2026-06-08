@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from langgraph.errors import GraphInterrupt
 from langgraph.types import interrupt
 
 from app.graph.state import GraphState
@@ -19,20 +20,21 @@ async def handle(state: GraphState, config: dict[str, Any]) -> dict[str, Any]:
     run_id = state.get("run_id", "")
     approver = resolve(config.get("approverEmail", ""), state)
 
-    if approver:
-        await send_approval_request(
-            run_id, approver, message, config.get("timeoutHours", 24)
-        )
     log.info("approve.interrupt", run_id=run_id)
 
-    decision = interrupt(
-        {
-            "kind": "approve",
-            "message": message,
-            "run_id": state.get("run_id"),
-            "approverEmail": config.get("approverEmail", ""),
-        }
-    )
+    try:
+        decision = interrupt(
+            {
+                "kind": "approve",
+                "message": message,
+                "run_id": state.get("run_id"),
+                "approverEmail": config.get("approverEmail", ""),
+            }
+        )
+    except GraphInterrupt:
+        if approver:
+            await send_approval_request(run_id, approver, message, config.get("timeoutHours", 24))
+        raise
 
     branch = "true" if decision == "approved" else "false"
     log.info("approve.resumed", decision=decision, branch=branch)

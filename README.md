@@ -72,7 +72,7 @@ pnpm db:migrate
 pnpm dev                      # web, backend, worker, mcp
 ```
 
-only the db url and one llm key are needed. it runs through litellm, so you can use anthropic, or set `GROQ_API_KEY` for a free provider (groq llama) and it takes over automatically. missing keys fall back gracefully: no redis means in-memory checkpoints and in-process execution, no tavily/resend key returns a labeled mock, no docker means the code node uses a restricted subprocess.
+only the db url and one llm key are needed. it runs through litellm, so you can use anthropic, or set `GROQ_API_KEY` for a free provider (groq gpt-oss) and it takes over automatically. missing keys fall back gracefully: no redis means in-memory checkpoints and in-process execution, no tavily/resend key returns a labeled mock, no docker means the code node refuses to run and reports a clear error.
 
 then open localhost:3000, sign up, build a workflow, and run it.
 

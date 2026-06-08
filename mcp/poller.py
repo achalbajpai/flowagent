@@ -63,14 +63,28 @@ async def poll_loop(mcp: FastMCP) -> None:
     settings = get_settings()
     conn = await asyncpg.connect(settings.database_url)
     cursor = datetime(1970, 1, 1)
+    tool_by_workflow: dict[str, str] = {}
+    workflow_by_tool: dict[str, str] = {}
     log.info("poller.started", interval=settings.poll_interval_seconds)
     try:
         while True:
             rows = await conn.fetch(_QUERY, cursor)
             for row in rows:
+                tool_name = _tool_name(row["slug"])
+                previous = tool_by_workflow.get(row["id"])
+                if (
+                    previous
+                    and previous != tool_name
+                    and workflow_by_tool.get(previous) == row["id"]
+                ):
+                    mcp.remove_tool(previous)
+                    del workflow_by_tool[previous]
+                    log.info("poller.removed", tool=previous)
                 mcp.add_tool(_make_tool(row))
+                tool_by_workflow[row["id"]] = tool_name
+                workflow_by_tool[tool_name] = row["id"]
                 cursor = max(cursor, row["updated_at"])
-                log.info("poller.registered", tool=_tool_name(row["slug"]))
+                log.info("poller.registered", tool=tool_name)
             await asyncio.sleep(settings.poll_interval_seconds)
     finally:
         await conn.close()

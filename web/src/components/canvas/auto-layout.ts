@@ -2,7 +2,7 @@ import dagre from "dagre";
 import type { Node, Edge } from "@xyflow/react";
 
 const NODE_WIDTH = 224;
-const NODE_HEIGHT = 88;
+const NODE_HEIGHT = 112;
 const NOTE_WIDTH = 240;
 const NOTE_HEIGHT = 160;
 

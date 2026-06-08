@@ -10,6 +10,8 @@ import structlog
 
 def configure_logging(level: int = logging.INFO) -> None:
     logging.basicConfig(format="%(message)s", stream=sys.stdout, level=level)
+    for name in ("arq", "LiteLLM", "LiteLLM Proxy", "LiteLLM Router"):
+        logging.getLogger(name).propagate = False
     structlog.configure(
         processors=[
             structlog.contextvars.merge_contextvars,

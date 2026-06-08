@@ -67,7 +67,7 @@ export async function listPublishedWorkflows() {
   }));
 }
 
-async function uniqueSlug(userId: string, base: string): Promise<string> {
+async function uniqueSlug(userId: string, base: string, ownSlug?: string): Promise<string> {
   const taken = new Set(
     (
       await db
@@ -76,6 +76,7 @@ async function uniqueSlug(userId: string, base: string): Promise<string> {
         .where(eq(schema.workflows.userId, userId))
     ).map((r) => r.slug),
   );
+  if (ownSlug) taken.delete(ownSlug);
   if (!taken.has(base)) return base;
   for (let n = 2; ; n++) {
     const candidate = `${base}_${n}`;
@@ -251,7 +252,19 @@ export async function deleteWorkflow(id: string) {
     .where(and(eq(schema.workflows.id, id), eq(schema.workflows.userId, user.id)));
 }
 
-export async function publishWorkflow(id: string) {
+async function publishSlug(row: {
+  userId: string;
+  name: string;
+  slug: string;
+  publishedAt: Date | null;
+}): Promise<string> {
+  const base = slugify(row.name);
+  const sameName = row.slug === base || new RegExp(`^${base}_\\d+$`).test(row.slug);
+  if (row.publishedAt && sameName) return row.slug;
+  return uniqueSlug(row.userId, base, row.slug);
+}
+
+async function ownWorkflow(id: string) {
   const user = await requireUser();
   const [row] = await db
     .select()
@@ -259,17 +272,27 @@ export async function publishWorkflow(id: string) {
     .where(and(eq(schema.workflows.id, id), eq(schema.workflows.userId, user.id)))
     .limit(1);
   if (!row) throw new Error("Workflow not found");
+  return row;
+}
+
+export async function previewPublishSlug(id: string) {
+  return publishSlug(await ownWorkflow(id));
+}
+
+export async function publishWorkflow(id: string) {
+  const row = await ownWorkflow(id);
 
   const validation = validateGraph(row.graph as WorkflowGraph);
   if (!validation.ok) {
-    return { ok: false, errors: validation.errors };
+    return { ok: false, errors: validation.errors, slug: row.slug };
   }
 
+  const slug = await publishSlug(row);
   await db
     .update(schema.workflows)
-    .set({ publishedGraph: row.graph, publishedAt: new Date() })
+    .set({ slug, publishedGraph: row.graph, publishedAt: new Date() })
     .where(eq(schema.workflows.id, id));
-  return { ok: true, errors: [] };
+  return { ok: true, errors: [], slug };
 }
 
 export interface RunSummary {
