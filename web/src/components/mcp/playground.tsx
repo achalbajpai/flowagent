@@ -77,7 +77,7 @@ export function PlaygroundRunner({
       const started = await fetch(`${API_URL}/run/${workflowId}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ input }),
+        body: JSON.stringify({ input, version: "published" }),
       });
       if (!started.ok) {
         setState({ phase: "error", message: `Could not start run (${started.status}).` });
