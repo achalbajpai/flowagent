@@ -35,7 +35,7 @@ async def handle(state: GraphState, config: dict[str, Any]) -> dict[str, Any]:
 
     slug = config.get("workflowSlug", "")
     child_input = resolve(config.get("inputTemplate", "{{input}}"), state)
-    user_id = config.get("userId") or state.get("vars", {}).get("__user_id", "")
+    user_id = state.get("vars", {}).get("__user_id", "")
 
     graph = await _load_graph_by_slug(user_id, slug)
     if graph is None:

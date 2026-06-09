@@ -25,7 +25,7 @@ async def handle(state: GraphState, config: dict[str, Any]) -> dict[str, Any]:
     items = items[:MAX_ITEMS]
 
     slug = config.get("workflowSlug", "")
-    user_id = config.get("userId") or state.get("vars", {}).get("__user_id", "")
+    user_id = state.get("vars", {}).get("__user_id", "")
     graph = await _load_graph_by_slug(user_id, slug)
     if graph is None:
         log.warning("loop.not_found", slug=slug)
