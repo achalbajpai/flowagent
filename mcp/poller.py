@@ -19,9 +19,9 @@ from settings import get_settings
 log = structlog.get_logger("flowagent.mcp.poller")
 
 _QUERY = """
-    select id::text, user_id, name, slug, description, mcp_inputs, published_at as updated_at
+    select id::text, user_id, name, slug, description, mcp_inputs, published_at
     from workflows
-    where published_at is not null and published_at > $1
+    where published_at is not null
     order by published_at
 """
 
@@ -62,29 +62,21 @@ def _make_tool(workflow: asyncpg.Record) -> Tool:
 async def poll_loop(mcp: FastMCP) -> None:
     settings = get_settings()
     conn = await asyncpg.connect(settings.database_url)
-    cursor = datetime(1970, 1, 1)
-    tool_by_workflow: dict[str, str] = {}
-    workflow_by_tool: dict[str, str] = {}
+    registered: dict[str, tuple[str, datetime]] = {}
     log.info("poller.started", interval=settings.poll_interval_seconds)
     try:
         while True:
-            rows = await conn.fetch(_QUERY, cursor)
-            for row in rows:
-                tool_name = _tool_name(row["slug"])
-                previous = tool_by_workflow.get(row["id"])
-                if (
-                    previous
-                    and previous != tool_name
-                    and workflow_by_tool.get(previous) == row["id"]
-                ):
-                    mcp.remove_tool(previous)
-                    del workflow_by_tool[previous]
-                    log.info("poller.removed", tool=previous)
-                mcp.add_tool(_make_tool(row))
-                tool_by_workflow[row["id"]] = tool_name
-                workflow_by_tool[tool_name] = row["id"]
-                cursor = max(cursor, row["updated_at"])
-                log.info("poller.registered", tool=tool_name)
+            wanted = {_tool_name(row["slug"]): row for row in await conn.fetch(_QUERY)}
+            for tool_name in registered.keys() - wanted.keys():
+                mcp.local_provider.remove_tool(tool_name)
+                del registered[tool_name]
+                log.info("poller.removed", tool=tool_name)
+            for tool_name, row in wanted.items():
+                version = (row["id"], row["published_at"])
+                if registered.get(tool_name) != version:
+                    mcp.add_tool(_make_tool(row))
+                    registered[tool_name] = version
+                    log.info("poller.registered", tool=tool_name)
             await asyncio.sleep(settings.poll_interval_seconds)
     finally:
         await conn.close()
