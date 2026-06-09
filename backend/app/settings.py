@@ -56,6 +56,7 @@ class Settings(BaseSettings):
     app_base_url: str = "http://localhost:3000"
     api_base_url: str = "http://localhost:8000"
     cors_origins: str = "http://localhost:3000"
+    mcp_owner_email: str = ""
 
     @property
     def cors_origin_list(self) -> list[str]:

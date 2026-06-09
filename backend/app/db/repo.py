@@ -2,23 +2,27 @@
 
 from __future__ import annotations
 
+import re
 import uuid
 from datetime import datetime, timezone
 from typing import Any
 
-from sqlalchemy import desc, insert, select, update
+from sqlalchemy import desc, func, insert, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.db.client import get_engine
 from app.db.tables import (
     credentials,
     failed_runs,
+    memberships,
     node_output_cache,
     run_events,
     runs,
+    users,
     workflows,
+    workspaces,
 )
-from app.graph.migrate import migrate_graph
+from app.graph.migrate import CURRENT_SCHEMA_VERSION, migrate_graph
 
 
 def _now() -> datetime:
@@ -33,10 +37,103 @@ async def load_workflow(workflow_id: str) -> dict[str, Any] | None:
         return None
 
     record = dict(row)
-    graph, version = migrate_graph(record["graph"], record.get("schema_version", 1))
+    stored_version = record.get("schema_version", 1)
+    graph, version = migrate_graph(record["graph"], stored_version)
     record["graph"] = graph
     record["schema_version"] = version
+    if record["published_graph"] is not None:
+        record["published_graph"], _ = migrate_graph(record["published_graph"], stored_version)
     return record
+
+
+async def user_id_by_email(email: str) -> str | None:
+    stmt = select(users.c.id).where(func.lower(users.c.email) == email.lower())
+    async with get_engine().connect() as conn:
+        return (await conn.execute(stmt)).scalar()
+
+
+def _slugify(name: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_")[:48] or "workflow"
+
+
+async def _unique_slug(conn: Any, user_id: str, base: str) -> str:
+    stmt = select(workflows.c.slug).where(workflows.c.user_id == user_id)
+    taken = set((await conn.execute(stmt)).scalars())
+    slug, n = base, 2
+    while slug in taken:
+        slug, n = f"{base}_{n}", n + 1
+    return slug
+
+
+async def _personal_workspace(conn: Any, user_id: str) -> uuid.UUID:
+    stmt = select(workspaces.c.id).where(
+        workspaces.c.owner_id == user_id, workspaces.c.personal.is_(True)
+    )
+    existing = (await conn.execute(stmt.limit(1))).scalar()
+    if existing:
+        return existing
+    workspace_id = uuid.uuid4()
+    await conn.execute(
+        insert(workspaces).values(
+            id=workspace_id,
+            name="Personal",
+            slug=f"personal-{user_id}",
+            owner_id=user_id,
+            personal=True,
+            created_at=_now(),
+        )
+    )
+    await conn.execute(
+        insert(memberships).values(
+            id=uuid.uuid4(),
+            workspace_id=workspace_id,
+            user_id=user_id,
+            role="owner",
+            created_at=_now(),
+        )
+    )
+    return workspace_id
+
+
+async def create_published_workflow(
+    user_id: str, name: str, description: str, graph: dict[str, Any]
+) -> dict[str, str]:
+    workflow_id = uuid.uuid4()
+    async with get_engine().begin() as conn:
+        workspace_id = await _personal_workspace(conn, user_id)
+        slug = await _unique_slug(conn, user_id, _slugify(name))
+        await conn.execute(
+            insert(workflows).values(
+                id=workflow_id,
+                user_id=user_id,
+                workspace_id=workspace_id,
+                name=name,
+                slug=slug,
+                description=description,
+                graph=graph,
+                published_graph=graph,
+                published_at=_now(),
+                schema_version=CURRENT_SCHEMA_VERSION,
+            )
+        )
+    return {"workflow_id": str(workflow_id), "slug": slug}
+
+
+async def publish_graph(workflow_id: str, graph: dict[str, Any]) -> None:
+    now = _now()
+    stmt = (
+        update(workflows)
+        .where(workflows.c.id == uuid.UUID(workflow_id))
+        .values(
+            graph=graph,
+            published_graph=graph,
+            published_at=now,
+            updated_at=now,
+            schema_version=CURRENT_SCHEMA_VERSION,
+        )
+    )
+    async with get_engine().begin() as conn:
+        await conn.execute(stmt)
 
 
 async def create_run(
@@ -147,8 +244,10 @@ async def get_run_graph(run_id: str) -> dict[str, Any] | None:
         select(
             runs.c.status,
             runs.c.workflow_id,
+            runs.c.input,
             workflows.c.name,
             workflows.c.graph,
+            workflows.c.published_graph,
             workflows.c.schema_version,
         )
         .join(workflows, runs.c.workflow_id == workflows.c.id)
@@ -159,7 +258,11 @@ async def get_run_graph(run_id: str) -> dict[str, Any] | None:
     if not row:
         return None
     record = dict(row)
-    graph, _ = migrate_graph(record["graph"], record.get("schema_version", 1))
+    run_input = record.pop("input")
+    published_graph = record.pop("published_graph")
+    published = isinstance(run_input, dict) and run_input.get("version") == "published"
+    source = published_graph if published else record["graph"]
+    graph, _ = migrate_graph(source, record.get("schema_version", 1))
     record["graph"] = graph
     return record
 

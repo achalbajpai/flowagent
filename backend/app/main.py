@@ -16,6 +16,7 @@ from app.routes.replay import router as replay_router
 from app.routes.run import router as run_router
 from app.routes.runs_extra import router as runs_extra_router
 from app.routes.triggers import router as triggers_router
+from app.routes.workflows import router as workflows_router
 from app.settings import get_settings
 from app.triggers.scheduler import scheduler_loop
 
@@ -64,6 +65,7 @@ def create_app() -> FastAPI:
     app.include_router(runs_extra_router)
     app.include_router(triggers_router)
     app.include_router(generate_router)
+    app.include_router(workflows_router)
     return app
 
 

@@ -40,6 +40,15 @@ run_event_type = ENUM(
     create_type=False,
 )
 
+workspace_role = ENUM(
+    "owner",
+    "admin",
+    "editor",
+    "viewer",
+    name="workspace_role",
+    create_type=False,
+)
+
 users = Table(
     "user",
     metadata,
@@ -66,7 +75,7 @@ memberships = Table(
     Column("id", UUID(as_uuid=True), primary_key=True),
     Column("workspace_id", UUID(as_uuid=True), ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False),
     Column("user_id", Text, ForeignKey("user.id", ondelete="CASCADE"), nullable=False),
-    Column("role", Text, nullable=False),
+    Column("role", workspace_role, nullable=False),
     Column("created_at", DateTime(timezone=True), nullable=False),
 )
 
@@ -76,7 +85,7 @@ workflow_permissions = Table(
     Column("id", UUID(as_uuid=True), primary_key=True),
     Column("workflow_id", UUID(as_uuid=True), ForeignKey("workflows.id", ondelete="CASCADE"), nullable=False),
     Column("user_id", Text, ForeignKey("user.id", ondelete="CASCADE"), nullable=False),
-    Column("role", Text, nullable=False),
+    Column("role", workspace_role, nullable=False),
 )
 
 comments = Table(

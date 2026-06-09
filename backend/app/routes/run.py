@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC
+from typing import Literal
 
 from fastapi import (
     APIRouter,
@@ -25,6 +26,7 @@ class RunRequest(BaseModel):
     input: str = ""
     user_id: str | None = None
     idempotency_key: str | None = None
+    version: Literal["draft", "published"] = "draft"
 
 
 @router.post("/run/{workflow_id}")
@@ -34,6 +36,9 @@ async def start_run(workflow_id: str, body: RunRequest):
         raise HTTPException(404, "Workflow not found")
     if body.user_id and workflow["user_id"] != body.user_id:
         raise HTTPException(403, "Not your workflow")
+    graph = workflow["published_graph"] if body.version == "published" else workflow["graph"]
+    if graph is None:
+        raise HTTPException(409, "Workflow is not published")
 
     if await repo.budget_exceeded(workflow_id):
         raise HTTPException(429, "Monthly budget exceeded")
@@ -46,10 +51,10 @@ async def start_run(workflow_id: str, body: RunRequest):
     run_id = await repo.create_run(
         workflow_id,
         workflow["user_id"],
-        {"input": body.input},
+        {"input": body.input, "version": body.version},
         idempotency_key=body.idempotency_key,
     )
-    await broker.enqueue_start(run_id, workflow["graph"], body.input)
+    await broker.enqueue_start(run_id, graph, body.input)
     log.info("run.started", run_id=run_id, workflow_id=workflow_id)
     return {"run_id": run_id, "status": "running"}
 
@@ -64,6 +69,11 @@ async def get_run(run_id: str):
         "status": run["status"],
         "output": run["output"],
         "error": run["error"],
+        "nodes": [
+            {"node_id": event["node_id"], "event": event["type"], **(event["payload"] or {})}
+            for event in await repo.list_events(run_id)
+            if event["type"] in ("node_finish", "node_error")
+        ],
     }
 
 

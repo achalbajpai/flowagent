@@ -34,7 +34,7 @@ async def replay_run(run_id: str):
     new_run_id = await repo.create_run(
         str(run["workflow_id"]),
         run["user_id"],
-        {"input": input_text},
+        run.get("input") or {"input": input_text},
     )
     await broker.enqueue_start(new_run_id, run_graph["graph"], input_text)
     log.info("run.replayed", source_run_id=run_id, run_id=new_run_id)
