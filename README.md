@@ -100,7 +100,7 @@ the parts i am most proud of, and what each one demonstrates:
 
 - **a structured state engine with safe interpolation** (`backend/app/graph/state.py`). `{{state.search.results[0].title}}` resolves nested paths and array indexes against real typed values, with a schema-version migration path so older saved graphs upgrade on load.
 
-- **security taken seriously**: the code node runs in a locked-down docker sandbox (no network, read-only root, dropped caps, memory and pid limits); the http node pins the resolved ip to defeat dns rebinding; mcp tool descriptions are sanitized against the tool-poisoning class of attack (cve-2025-54136); credentials are aes-256-gcm encrypted and injected only at runtime, never persisted to logs or events.
+- **security**: the code node runs in a locked-down docker sandbox (no network, read-only root, dropped caps, memory and pid limits); the http node pins the resolved ip to defeat dns rebinding; mcp tool descriptions are sanitized against the tool-poisoning class of attack; credentials are aes-256-gcm encrypted and injected only at runtime, never persisted to logs or events. the api and mcp server have no login yet.
 
 - **a workspace + rbac retrofit done atomically** (`web/src/lib/workspace/rbac.ts`). adding multi-tenant teams to a live schema meant one migration that backfills a personal workspace per user and assigns every existing row, plus an access check on every query. owner / admin / editor / viewer roles, per-workflow overrides, and comments.
 
